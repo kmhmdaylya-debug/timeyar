@@ -367,6 +367,9 @@
                     <div>
                       <div id="dash-policy-badge" class="badge badge-primary">حالت روزانه</div>
                       <p id="dash-policy-desc" class="card-subtitle" style="margin-top: 0.45rem">—</p>
+                      <p class="card-subtitle" style="margin-top: 0.25rem; font-size: 0.76rem; color: var(--overtime)">
+                        جمعه‌ها و تعطیلات رسمی ۱۰۰٪ اضافه‌کاری محسوب می‌شوند.
+                      </p>
                     </div>
                     <div id="dash-policy-value" class="big-target tabular-nums">۰۴:۰۰</div>
                   </div>
@@ -458,7 +461,7 @@
                 </div>
                 <div class="chart-legend">
                   <span class="legend-item"><span class="legend-swatch" style="background: var(--primary)"></span>ساعت عادی</span>
-                  <span class="legend-item"><span class="legend-swatch" style="background: var(--overtime-solid)"></span>اضافه‌کاری</span>
+                  <span class="legend-item"><span class="legend-swatch" style="background: var(--overtime-solid)"></span>اضافه‌کاری / تعطیل‌کاری</span>
                   <span id="chart-target-legend" class="legend-item"><span class="legend-swatch dashed"></span>سقف روزانه</span>
                 </div>
               </div>
@@ -684,6 +687,7 @@
                 </div>
                 <div class="row-actions no-print" style="flex-wrap: wrap">
                   <input id="mgr-search" type="search" class="input" placeholder="جستجوی نام یا واحد..." style="inline-size: 200px; min-block-size: 36px" aria-label="جستجوی کارمند" />
+                  <button type="button" id="mgr-holidays-btn" class="btn btn-sm">تقویم تعطیلات</button>
                   <button type="button" id="mgr-add-user-btn" class="btn btn-primary btn-sm">افزودن کارمند</button>
                   <button type="button" id="mgr-export-all-btn" class="btn btn-sm">خروجی اکسل کل تیم</button>
                 </div>
@@ -910,7 +914,7 @@
 
           <div class="backfill-toolbar">
             <div style="display:flex;flex-wrap:wrap;align-items:center;gap:0.45rem;font-size:0.84rem">
-              <label for="backfill-fill-value" style="font-weight:600;color:var(--text-muted)">پر کردن روزهای خالی (بجز جمعه):</label>
+              <label for="backfill-fill-value" style="font-weight:600;color:var(--text-muted)">پر کردن روزهای کاری خالی (بجز جمعه و تعطیلات رسمی):</label>
               <input id="backfill-fill-value" type="text" class="input" value="8 تا 12" style="inline-size: 132px; min-block-size: 34px" />
               <button type="button" id="backfill-fill-empty-btn" class="btn btn-sm">اعمال روی خالی‌ها</button>
             </div>
@@ -927,6 +931,39 @@
           </div>
         </div>
       </form>
+    </dialog>
+
+    <!-- ======================== Native Modal: Holidays Calendar ======================== -->
+    <dialog id="holidays-modal" class="modal modal-lg" closedby="any" aria-labelledby="holidays-modal-title">
+      <div class="modal-header">
+        <h1 id="holidays-modal-title">تقویم تعطیلات رسمی و سازمانی</h1>
+        <button type="button" class="btn btn-icon btn-ghost btn-sm" data-close-dialog="holidays-modal" aria-label="بستن">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <div id="holidays-modal-error" class="alert alert-error" role="alert" hidden></div>
+        <div class="backfill-toolbar">
+          <span style="font-size: 0.84rem; color: var(--text-muted)">
+            جمعه‌ها و تمام تاریخ‌های این فهرست جزو روز کاری نیستند و هر ساعت کار در آن‌ها <strong>۱۰۰٪ اضافه‌کاری</strong> محسوب می‌شود.
+          </span>
+          <button type="button" id="holidays-sync-btn" class="btn btn-sm">به‌روزرسانی از تقویم آنلاین</button>
+        </div>
+
+        <form id="holidays-add-form" class="quick-entry-form" style="padding: 0.7rem; background: var(--bg-subtle); border: 1px solid var(--border); border-radius: var(--radius-sm)">
+          <input id="holiday-date-input" type="date" class="input ltr-input" style="inline-size: 160px; min-block-size: 38px" required aria-label="تاریخ تعطیلی" />
+          <input id="holiday-title-input" type="text" class="input" placeholder="عنوان تعطیلی (مثلاً تعطیلی شرکت یا برودت هوا)" style="flex: 1 1 200px; min-block-size: 38px" required />
+          <button type="submit" class="btn btn-primary btn-sm">افزودن تعطیلی</button>
+        </form>
+
+        <div id="holidays-list" class="backfill-list" style="max-block-size: min(46vh, 380px)"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn" data-close-dialog="holidays-modal">بستن</button>
+      </div>
     </dialog>
 
     <!-- ======================== Native Modal: Confirm Delete ======================== -->

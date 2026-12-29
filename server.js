@@ -30,6 +30,11 @@ const {
   formatJalaliFromIso,
 } = require('./lib/jalali');
 const { parseHHMM, formatMinutesHHMM, buildMonthSummary } = require('./lib/calc');
+const {
+  ensureHolidaysSeeded,
+  getHolidayMapForRange,
+  syncMonthHolidaysFromApi,
+} = require('./lib/holidays');
 
 const PORT = Number(process.env.PORT || 3456);
 const HOST = process.env.HOST || '127.0.0.1';
@@ -178,13 +183,15 @@ function normalizePolicyInput(body, current) {
 }
 
 function getSummaryForUser(userRow, monthKey) {
+  const db = getDb();
   const nowParts = getTehranNowParts();
   const range = getJalaliMonthRange(monthKey || nowParts.jalaliMonthKey);
   const logs = getLogsForUserRange(userRow.id, range.startDate, range.endDate);
+  const holidayMap = getHolidayMapForRange(db, range.startDate, range.endDate, range.jy);
 
   // Ensure an open shift started slightly outside the range is still surfaced if current month
   const openLog = getOpenLogForUser(userRow.id);
-  const summary = buildMonthSummary(userRow, logs, range.monthKey, nowParts);
+  const summary = buildMonthSummary(userRow, logs, range.monthKey, nowParts, holidayMap);
   if (openLog && !summary.active_log) {
     summary.active_log = {
       id: openLog.id,
@@ -220,6 +227,7 @@ function buildCsvForSummaries(items, monthLabel) {
     'ماه',
     'تاریخ شمسی',
     'روز هفته',
+    'نوع روز',
     'تاریخ میلادی',
     'ساعت ورود',
     'ساعت خروج',
@@ -237,6 +245,11 @@ function buildCsvForSummaries(items, monthLabel) {
   for (const { user, summary } of items) {
     for (const day of summary.days) {
       if (day.entries.length === 0) continue;
+      const dayType = day.is_official_holiday
+        ? `تعطیل رسمی: ${day.holiday_title}`
+        : day.is_weekend
+          ? 'جمعه (تعطیل هفتگی)'
+          : 'روز کاری';
       for (const e of day.entries) {
         rows.push(
           [
@@ -245,6 +258,7 @@ function buildCsvForSummaries(items, monthLabel) {
             monthLabel,
             day.jalali_date,
             day.weekday_fa,
+            dayType,
             day.work_date,
             e.check_in,
             e.check_out || 'در حال انجام',
@@ -270,6 +284,7 @@ function buildCsvForSummaries(items, monthLabel) {
         monthLabel,
         '',
         '',
+        `تعطیل‌کاری: ${formatMinutesHHMM(summary.totals.holiday_overtime_minutes || 0)}`,
         '',
         '',
         '',
@@ -842,6 +857,85 @@ async function handleApi(req, res, urlObj) {
     });
     res.end(csv);
     return;
+  }
+
+  // --- Official & Custom Holidays ---
+  if (method === 'GET' && pathname === '/api/holidays') {
+    const auth = requireAuth(req, res);
+    if (!auth) return;
+    const now = getTehranNowParts();
+    const monthParam = urlObj.searchParams.get('month');
+    const yearParam = Number(urlObj.searchParams.get('year')) || (monthParam ? Number(monthParam.split('-')[0]) : now.jy);
+    ensureHolidaysSeeded(db, yearParam);
+
+    let rows;
+    if (monthParam && /^\d{4}-\d{2}$/.test(monthParam)) {
+      const range = getJalaliMonthRange(monthParam);
+      rows = db
+        .prepare('SELECT * FROM holidays WHERE work_date >= ? AND work_date <= ? ORDER BY work_date ASC')
+        .all(range.startDate, range.endDate);
+    } else {
+      rows = db
+        .prepare('SELECT * FROM holidays WHERE jalali_date LIKE ? ORDER BY jalali_date ASC')
+        .all(`${yearParam}-%`);
+    }
+    const holidays = rows.map((r) => ({
+      ...r,
+      jalali: formatJalaliFromIso(r.work_date),
+    }));
+    return sendJson(res, 200, { ok: true, year: yearParam, holidays });
+  }
+
+  if (method === 'POST' && pathname === '/api/holidays/sync') {
+    const auth = requireManager(req, res);
+    if (!auth) return;
+    const body = await readJsonBody(req);
+    const now = getTehranNowParts();
+    const monthKey = body.month || now.jalaliMonthKey;
+    const result = await syncMonthHolidaysFromApi(db, monthKey);
+    const range = getJalaliMonthRange(monthKey);
+    const rows = db
+      .prepare('SELECT * FROM holidays WHERE jalali_date LIKE ? ORDER BY jalali_date ASC')
+      .all(`${range.jy}-%`);
+    return sendJson(res, 200, {
+      ok: true,
+      result,
+      holidays: rows.map((r) => ({ ...r, jalali: formatJalaliFromIso(r.work_date) })),
+    });
+  }
+
+  if (method === 'POST' && pathname === '/api/holidays') {
+    const auth = requireManager(req, res);
+    if (!auth) return;
+    const body = await readJsonBody(req);
+    const workDate = String(body.work_date || '').trim();
+    const title = String(body.title || '').trim().slice(0, 120);
+    if (!parseIsoDate(workDate)) {
+      return sendError(res, 400, 'تاریخ تعطیلی نامعتبر است.');
+    }
+    if (title.length < 2) {
+      return sendError(res, 400, 'عنوان مناسبت/تعطیلی را وارد کنید.');
+    }
+    const j = formatJalaliFromIso(workDate);
+    db.prepare(`
+      INSERT INTO holidays (work_date, jalali_date, title, source, created_at)
+      VALUES (?, ?, ?, 'custom', ?)
+      ON CONFLICT(work_date) DO UPDATE SET
+        title = excluded.title,
+        source = 'custom'
+    `).run(workDate, j.jalaliDate, title, new Date().toISOString());
+    return sendJson(res, 201, {
+      ok: true,
+      holiday: { work_date: workDate, jalali_date: j.jalaliDate, title, source: 'custom', jalali: j },
+    });
+  }
+
+  const holidayDelMatch = /^\/api\/holidays\/(\d{4}-\d{2}-\d{2})$/.exec(pathname);
+  if (method === 'DELETE' && holidayDelMatch) {
+    const auth = requireManager(req, res);
+    if (!auth) return;
+    db.prepare('DELETE FROM holidays WHERE work_date = ?').run(holidayDelMatch[1]);
+    return sendJson(res, 200, { ok: true });
   }
 
   // --- Manager Overview ---

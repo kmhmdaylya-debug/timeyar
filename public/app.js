@@ -445,6 +445,7 @@ function initAppShellUI() {
   // Modals
   initEntryModal();
   initBackfillModal();
+  initHolidaysModal();
   initEmployeeModal();
 }
 
@@ -563,7 +564,9 @@ function renderDashboard() {
     sinceEl.textContent =
       today && today.entries_count > 0
         ? `امروز ${toFa(today.entries_count)} شیفت ثبت شده است. برای شروع شیفت بعدی دکمه ثبت ورود را بزنید.`
-        : 'امروز هنوز ورودی ثبت نشده است. با یک کلیک شروع کنید.';
+        : today?.is_holiday
+          ? `امروز ${today.holiday_title ? `تعطیل رسمی (${today.holiday_title})` : 'جمعه'} است — تمام ساعات امروز ۱۰۰٪ اضافه‌کاری محسوب می‌شود.`
+          : 'امروز هنوز ورودی ثبت نشده است. با یک کلیک شروع کنید.';
     actionBtn.className = 'btn btn-success btn-clock';
     actionBtn.innerHTML = `
       <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
@@ -630,11 +633,15 @@ function renderDashboard() {
     : `سقف ماهانه: ${formatHHMM(policy.monthly_target_minutes)}`;
 
   $('#kpi-overtime').textContent = formatHHMM(totals.overtime_minutes);
+  const holidayOtNote =
+    totals.holiday_overtime_minutes > 0
+      ? ` (شامل ${formatHHMM(totals.holiday_overtime_minutes)} تعطیل‌کاری)`
+      : '';
   $('#kpi-overtime-foot').textContent =
     policy.hourly_rate > 0 && totals.overtime_pay > 0
-      ? `برآورد: ${formatCurrency(totals.overtime_pay)}`
+      ? `برآورد: ${formatCurrency(totals.overtime_pay)}${holidayOtNote}`
       : totals.overtime_minutes > 0
-        ? formatHoursText(totals.overtime_minutes)
+        ? `${formatHoursText(totals.overtime_minutes)}${holidayOtNote}`
         : 'بدون اضافه‌کاری ثبت‌شده';
 
   $('#kpi-4-label').textContent = isDaily ? 'روزهای حضور' : 'باقی‌مانده تا سقف ماه';
@@ -669,8 +676,12 @@ function populateJalaliDaySelect(selectEl, summary, todayIso) {
 
   selectEl.innerHTML = days
     .map((d) => {
-      const tag = d.is_today ? ' (امروز)' : d.is_weekend ? ' (جمعه)' : '';
-      return `<option value="${d.work_date}">${escapeHtml(d.short_label)} — ${escapeHtml(d.weekday_fa)}${tag}</option>`;
+      const tags = [];
+      if (d.is_today) tags.push('امروز');
+      if (d.is_official_holiday) tags.push('تعطیل رسمی');
+      else if (d.is_weekend) tags.push('جمعه');
+      const tagStr = tags.length > 0 ? ` (${tags.join('، ')})` : '';
+      return `<option value="${d.work_date}">${escapeHtml(d.short_label)} — ${escapeHtml(d.weekday_fa)}${tagStr}</option>`;
     })
     .join('');
 
@@ -835,7 +846,12 @@ function renderBarChart(container, summary) {
     const regPx = (regH / niceMax) * plotH;
     const otPx = (otH / niceMax) * plotH;
 
-    const tip = `${d.jalali_label} (${d.weekday_fa}) — کل: ${formatHHMM(d.total_minutes)} | عادی: ${formatHHMM(d.regular_minutes)} | اضافه‌کاری: ${formatHHMM(d.overtime_minutes)}`;
+    const holidayTag = d.is_official_holiday
+      ? ` [تعطیل رسمی: ${d.holiday_title}]`
+      : d.is_weekend
+        ? ' [جمعه]'
+        : '';
+    const tip = `${d.jalali_label} (${d.weekday_fa})${holidayTag} — کل: ${formatHHMM(d.total_minutes)} | عادی: ${formatHHMM(d.regular_minutes)} | اضافه‌کاری: ${formatHHMM(d.overtime_minutes)}`;
 
     if (d.total_minutes > 0) {
       const regY = padTop + plotH - regPx;
@@ -850,12 +866,12 @@ function renderBarChart(container, summary) {
         }
       </g>`;
     } else {
-      bars += `<rect x="${x}" y="${padTop + plotH - 3}" width="${barW}" height="3" rx="1.5" fill="var(--border)" opacity="${d.is_weekend ? '0.35' : '0.6'}" />`;
+      bars += `<rect x="${x}" y="${padTop + plotH - 3}" width="${barW}" height="3" rx="1.5" fill="${d.is_holiday ? 'var(--danger)' : 'var(--border)'}" opacity="${d.is_holiday ? '0.42' : '0.6'}" />`;
     }
 
-    const showLabel = n <= 31 && (i === 0 || i === n - 1 || (i + 1) % 2 === 1 || d.is_today);
+    const showLabel = n <= 31 && (i === 0 || i === n - 1 || (i + 1) % 2 === 1 || d.is_today || d.is_official_holiday);
     if (showLabel) {
-      bars += `<text x="${cx}" y="${H - 12}" text-anchor="middle" font-size="10.5" font-weight="${d.is_today ? '700' : '400'}" fill="${d.is_today ? 'var(--primary)' : d.is_weekend ? 'var(--danger)' : 'var(--text-subtle)'}">${toFa(d.day_number)}</text>`;
+      bars += `<text x="${cx}" y="${H - 12}" text-anchor="middle" font-size="10.5" font-weight="${d.is_today || d.is_official_holiday ? '700' : '400'}" fill="${d.is_today ? 'var(--primary)' : d.is_holiday ? 'var(--danger)' : 'var(--text-subtle)'}">${toFa(d.day_number)}</text>`;
     }
   }
 
@@ -911,7 +927,12 @@ function buildAttendanceTableHtml(summary, { filter = 'recorded', isManagerMode 
 
   const bodyHtml = rows
     .map((day) => {
-      const rowCls = [day.is_today ? 'row-today' : '', day.is_weekend ? 'row-weekend' : ''].filter(Boolean).join(' ');
+      const rowCls = [
+        day.is_today ? 'row-today' : '',
+        day.is_holiday ? 'row-holiday' : '',
+      ]
+        .filter(Boolean)
+        .join(' ');
       const sessionsHtml =
         day.entries.length === 0
           ? `<span class="session-meta">بدون ثبت ورود و خروج</span>`
@@ -955,24 +976,33 @@ function buildAttendanceTableHtml(summary, { filter = 'recorded', isManagerMode 
           ? `<span class="badge badge-overtime tabular-nums" dir="ltr">+${formatHHMM(day.overtime_minutes)}</span>`
           : `<span class="session-meta">—</span>`;
 
-      const statusCol = isDaily
-        ? day.deficit_minutes > 0
-          ? `<span class="badge badge-danger tabular-nums">کسری ${formatHHMM(day.deficit_minutes)}</span>`
-          : day.entries.length > 0
-            ? `<span class="badge badge-success">تکمیل</span>`
-            : '—'
-        : day.starts_monthly_overtime
-          ? `<span class="badge badge-overtime">شروع اضافه‌کاری ماه</span>`
-          : day.entries.length > 0
-            ? `<span class="session-meta tabular-nums">جمع کل: ${formatHHMM(day.cumulative_minutes)}</span>`
-            : '—';
+      const statusCol = day.is_holiday
+        ? day.total_minutes > 0
+          ? `<span class="badge badge-overtime">${day.is_official_holiday ? 'تعطیل‌کاری رسمی' : 'جمعه‌کاری'}</span>`
+          : `<span class="badge badge-danger">${day.is_official_holiday ? 'تعطیل رسمی' : 'تعطیل هفتگی'}</span>`
+        : isDaily
+          ? day.deficit_minutes > 0
+            ? `<span class="badge badge-danger tabular-nums">کسری ${formatHHMM(day.deficit_minutes)}</span>`
+            : day.entries.length > 0
+              ? `<span class="badge badge-success">تکمیل</span>`
+              : '—'
+          : day.starts_monthly_overtime
+            ? `<span class="badge badge-overtime">شروع اضافه‌کاری ماه</span>`
+            : day.entries.length > 0
+              ? `<span class="session-meta tabular-nums">جمع کل: ${formatHHMM(day.cumulative_minutes)}</span>`
+              : '—';
 
       return `
         <tr class="${rowCls}">
           <th>
             <div class="date-cell-inner">
-              <span>${escapeHtml(day.short_label)} ${day.is_today ? '<span class="badge badge-primary" style="font-size:0.7rem;padding:0.08rem 0.4rem">امروز</span>' : ''}</span>
+              <span>
+                ${escapeHtml(day.short_label)}
+                ${day.is_today ? '<span class="badge badge-primary" style="font-size:0.7rem;padding:0.08rem 0.4rem">امروز</span>' : ''}
+                ${day.is_official_holiday ? '<span class="badge badge-danger" style="font-size:0.68rem;padding:0.06rem 0.38rem">تعطیل رسمی</span>' : day.is_weekend ? '<span class="badge badge-danger" style="font-size:0.68rem;padding:0.06rem 0.38rem">جمعه</span>' : ''}
+              </span>
               <small>${escapeHtml(day.weekday_fa)}</small>
+              ${day.is_official_holiday && day.holiday_title ? `<span class="holiday-title-hint">${escapeHtml(day.holiday_title)}</span>` : ''}
             </div>
           </th>
           <td data-label="ورود و خروج" class="sessions-td">
@@ -1193,6 +1223,7 @@ function initManagerUI() {
   });
 
   $('#mgr-add-user-btn').addEventListener('click', () => openEmployeeModal(null));
+  $('#mgr-holidays-btn').addEventListener('click', () => openHolidaysModal());
 
   $('#mgr-export-all-btn').addEventListener('click', () => {
     const month = state.selectedMonthKey || state.currentMonthKey;
@@ -1706,27 +1737,32 @@ function openBackfillModal({ userId, userName = null, summary, isManagerMode = f
     .map((d) => {
       const cls = [
         'backfill-row',
-        d.is_weekend ? 'is-weekend' : '',
+        d.is_holiday ? 'is-weekend' : '',
         d.total_minutes > 0 ? 'is-recorded' : '',
       ]
         .filter(Boolean)
         .join(' ');
       const existingTxt = d.total_minutes > 0 ? `ثبت: ${formatHHMM(d.total_minutes)}` : '—';
+      const holidayBadge = d.is_official_holiday
+        ? '<span class="badge badge-danger" style="font-size:0.68rem;padding:0.05rem 0.35rem">تعطیل رسمی</span>'
+        : d.is_weekend
+          ? '<span class="badge badge-danger" style="font-size:0.68rem;padding:0.05rem 0.35rem">جمعه</span>'
+          : '';
       return `
-        <div class="${cls}" data-weekend="${d.is_weekend ? '1' : '0'}" data-existing-minutes="${d.total_minutes}">
+        <div class="${cls}" data-weekend="${d.is_holiday ? '1' : '0'}" data-existing-minutes="${d.total_minutes}">
           <div class="backfill-date">
             <strong>
               ${escapeHtml(d.short_label)}
               ${d.is_today ? '<span class="badge badge-primary" style="font-size:0.68rem;padding:0.05rem 0.35rem">امروز</span>' : ''}
-              ${d.is_weekend ? '<span class="badge badge-danger" style="font-size:0.68rem;padding:0.05rem 0.35rem">جمعه</span>' : ''}
+              ${holidayBadge}
             </strong>
-            <small>${escapeHtml(d.weekday_fa)}${d.total_minutes > 0 ? ` • ${d.entries.length} نوبت قبلی` : ''}</small>
+            <small>${escapeHtml(d.weekday_fa)}${d.is_official_holiday && d.holiday_title ? ` • ${escapeHtml(d.holiday_title)}` : ''}${d.total_minutes > 0 ? ` • ${d.entries.length} نوبت قبلی` : ''}</small>
           </div>
           <input
             type="text"
             class="input backfill-input"
             data-backfill-date="${d.work_date}"
-            placeholder="${d.is_weekend ? 'تعطیل (اختیاری)' : d.total_minutes > 0 ? 'افزودن شیفت جدید، مثلاً: 17 تا 19' : 'مثلاً: 8 تا 12 یا 9:30 تا 14 دورکاری'}"
+            placeholder="${d.is_holiday ? 'تعطیل — کار در این روز اضافه‌کاری می‌شود' : d.total_minutes > 0 ? 'افزودن شیفت جدید، مثلاً: 17 تا 19' : 'مثلاً: 8 تا 12 یا 9:30 تا 14 دورکاری'}"
             autocomplete="off"
           />
           <div class="backfill-dur tabular-nums" dir="ltr" style="color:${d.total_minutes > 0 ? 'var(--success)' : ''}">${existingTxt}</div>
@@ -1739,6 +1775,118 @@ function openBackfillModal({ userId, userName = null, summary, isManagerMode = f
   $('#backfill-summary').style.color = 'var(--text-muted)';
   $('#backfill-submit-btn').disabled = true;
   $('#backfill-modal').showModal();
+}
+
+// ================== Holidays Calendar Modal (Manager) ==================
+function initHolidaysModal() {
+  $('#holidays-sync-btn').addEventListener('click', async () => {
+    const btn = $('#holidays-sync-btn');
+    btn.disabled = true;
+    btn.textContent = 'در حال همگام‌سازی...';
+    showInlineError($('#holidays-modal-error'), '');
+    try {
+      const month = state.selectedMonthKey || state.currentMonthKey;
+      const res = await api('/api/holidays/sync', { method: 'POST', body: { month } });
+      renderHolidaysList(res.holidays);
+      if (res.result.source === 'holidayapi.ir') {
+        showToast('تعطیلات ماه از تقویم آنلاین به‌روزرسانی شد.', 'success');
+      } else {
+        showToast('اتصال به تقویم آنلاین برقرار نشد؛ تعطیلات رسمی داخلی فعال است.', 'default');
+      }
+      await loadManagerOverview();
+      if (state.selectedEmployeeId) await loadManagerEmployeeDetail(state.selectedEmployeeId);
+    } catch (err) {
+      showInlineError($('#holidays-modal-error'), err.message);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'به‌روزرسانی از تقویم آنلاین';
+    }
+  });
+
+  $('#holidays-add-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    showInlineError($('#holidays-modal-error'), '');
+    try {
+      await api('/api/holidays', {
+        method: 'POST',
+        body: {
+          work_date: $('#holiday-date-input').value,
+          title: $('#holiday-title-input').value.trim(),
+        },
+      });
+      $('#holiday-title-input').value = '';
+      showToast('تعطیلی جدید اضافه و گزارش‌ها بازمحاسبه شد.', 'success');
+      await openHolidaysModal();
+      await loadManagerOverview();
+      if (state.selectedEmployeeId) await loadManagerEmployeeDetail(state.selectedEmployeeId);
+    } catch (err) {
+      showInlineError($('#holidays-modal-error'), err.message);
+    }
+  });
+}
+
+async function openHolidaysModal() {
+  showInlineError($('#holidays-modal-error'), '');
+  const month = state.selectedMonthKey || state.currentMonthKey;
+  const year = Number(String(month || '1405-10').split('-')[0]) || 1405;
+  $('#holidays-modal-title').textContent = `تقویم تعطیلات رسمی و سازمانی — سال ${toFa(year)}`;
+  if (!$('#holiday-date-input').value && state.serverNow?.workDate) {
+    $('#holiday-date-input').value = state.serverNow.workDate;
+  }
+
+  try {
+    const res = await api(`/api/holidays?year=${year}`);
+    renderHolidaysList(res.holidays);
+  } catch (err) {
+    showInlineError($('#holidays-modal-error'), err.message);
+  }
+
+  const modal = $('#holidays-modal');
+  if (!modal.open) modal.showModal();
+}
+
+function renderHolidaysList(holidays) {
+  const listEl = $('#holidays-list');
+  if (!holidays || holidays.length === 0) {
+    listEl.innerHTML = `<div class="empty-state"><strong>تعطیلی ثبت نشده است.</strong></div>`;
+    return;
+  }
+
+  listEl.innerHTML = holidays
+    .map((h) => {
+      const label = h.jalali?.jalaliLabel || h.jalali_date;
+      const weekday = h.jalali?.weekdayFa || '';
+      const srcLabel = h.source === 'custom' ? 'سازمانی' : h.source === 'holidayapi.ir' ? 'آنلاین' : 'رسمی';
+      return `
+        <div class="backfill-row" style="grid-template-columns: 150px minmax(0, 1fr) auto auto">
+          <div class="backfill-date">
+            <strong>${escapeHtml(label)}</strong>
+            <small>${escapeHtml(weekday)}</small>
+          </div>
+          <div style="font-size: 0.88rem; font-weight: 500">${escapeHtml(h.title)}</div>
+          <span class="badge ${h.source === 'custom' ? 'badge-primary' : 'badge-danger'}">${srcLabel}</span>
+          <button type="button" class="btn btn-icon btn-ghost btn-sm" data-del-holiday="${h.work_date}" aria-label="حذف تعطیلی" title="حذف">
+            <svg class="icon icon-sm text-danger" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path></svg>
+          </button>
+        </div>
+      `;
+    })
+    .join('');
+
+  for (const btn of listEl.querySelectorAll('[data-del-holiday]')) {
+    btn.addEventListener('click', async () => {
+      const dateStr = btn.dataset.delHoliday;
+      try {
+        await api(`/api/holidays/${dateStr}`, { method: 'DELETE' });
+        showToast('تعطیلی حذف شد.', 'success');
+        await openHolidaysModal();
+        await loadManagerOverview();
+        if (state.selectedEmployeeId) await loadManagerEmployeeDetail(state.selectedEmployeeId);
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    });
+  }
 }
 
 // ================== Employee Modal (Manager) ==================

@@ -1442,8 +1442,20 @@ button:disabled {
 }
 
 .data-table tbody tr.row-weekend td,
-.data-table tbody tr.row-weekend th {
-  color: var(--text-subtle);
+.data-table tbody tr.row-weekend th,
+.data-table tbody tr.row-holiday td,
+.data-table tbody tr.row-holiday th {
+  background: color-mix(in srgb, var(--danger-soft) 24%, var(--bg-elevated));
+}
+
+.holiday-title-hint {
+  display: block;
+  font-size: 0.72rem;
+  color: var(--danger);
+  font-weight: 500;
+  max-inline-size: 165px;
+  white-space: normal;
+  line-height: 1.35;
 }
 
 .data-table tbody tr:last-child td,
