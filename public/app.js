@@ -255,51 +255,11 @@ function setupTabGroup(tabButtons, onSelect) {
 
 // ================== Auth Flow ==================
 function initAuthUI() {
-  const authTabs = $$('[data-auth-tab]');
-  setupTabGroup(authTabs, (selected) => {
-    const mode = selected.dataset.authTab;
-    for (const tab of authTabs) {
-      tab.setAttribute('aria-selected', String(tab === selected));
-    }
-    $('#auth-panel-login').hidden = mode !== 'login';
-    $('#auth-panel-register').hidden = mode !== 'register';
-    showInlineError($('#auth-error'), '');
-  });
-
-  // Quick demo fill & submit
-  for (const btn of $$('[data-demo-user]')) {
-    btn.addEventListener('click', async () => {
-      $('#login-username').value = btn.dataset.demoUser;
-      $('#login-password').value = btn.dataset.demoPass;
-      await handleLogin(btn.dataset.demoUser, btn.dataset.demoPass);
-    });
-  }
-
   $('#login-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     await handleLogin($('#login-username').value.trim(), $('#login-password').value);
   });
 
-  $('#register-form').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    showInlineError($('#auth-error'), '');
-    try {
-      await api('/api/auth/register', {
-        method: 'POST',
-        body: {
-          full_name: $('#reg-fullname').value.trim(),
-          username: $('#reg-username').value.trim(),
-          password: $('#reg-password').value,
-          role: $('#reg-role').value,
-          department: $('#reg-dept').value.trim(),
-        },
-      });
-      showToast('حساب کاربری با موفقیت ساخته شد!', 'success');
-      await bootstrapAuthenticated();
-    } catch (err) {
-      showInlineError($('#auth-error'), err.message);
-    }
-  });
 }
 
 async function handleLogin(username, password) {

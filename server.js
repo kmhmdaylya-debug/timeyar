@@ -378,66 +378,7 @@ async function handleApi(req, res, urlObj) {
   }
 
   if (method === 'POST' && pathname === '/api/auth/register') {
-    const body = await readJsonBody(req);
-    const username = String(body.username || '').trim().toLowerCase();
-    const fullName = String(body.full_name || '').trim();
-    const password = String(body.password || '');
-    const role = body.role === 'manager' ? 'manager' : 'employee';
-    const department = String(body.department || '').trim().slice(0, 60);
-    const jobTitle = String(body.job_title || '').trim().slice(0, 60);
-
-    if (!/^[a-z0-9_.-]{3,30}$/.test(username)) {
-      return sendError(
-        res,
-        400,
-        'نام کاربری باید بین ۳ تا ۳۰ کاراکتر انگلیسی، عدد، نقطه یا خط زیر باشد.'
-      );
-    }
-    if (fullName.length < 2 || fullName.length > 80) {
-      return sendError(res, 400, 'نام و نام خانوادگی را به‌درستی وارد کنید.');
-    }
-    if (password.length < 6) {
-      return sendError(res, 400, 'رمز عبور باید حداقل ۶ کاراکتر باشد.');
-    }
-    const exists = db.prepare('SELECT id FROM users WHERE username = ?').get(username);
-    if (exists) {
-      return sendError(res, 409, 'این نام کاربری قبلاً ثبت شده است.');
-    }
-
-    const mode = body.overtime_mode === 'monthly' ? 'monthly' : 'daily';
-    const dailyTarget = Math.min(1440, Math.max(15, Number(body.daily_target_minutes) || 240));
-    const monthlyTarget = Math.min(44640, Math.max(60, Number(body.monthly_target_minutes) || 5280));
-    const nowIso = new Date().toISOString();
-
-    const info = db
-      .prepare(
-        `INSERT INTO users (
-          username, full_name, password_hash, role, department, job_title,
-          overtime_mode, daily_target_minutes, monthly_target_minutes,
-          hourly_rate, overtime_multiplier, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 1.4, ?)`
-      )
-      .run(
-        username,
-        fullName,
-        hashPassword(password),
-        role,
-        department,
-        jobTitle,
-        mode,
-        Math.round(dailyTarget),
-        Math.round(monthlyTarget),
-        nowIso
-      );
-
-    const row = db.prepare('SELECT * FROM users WHERE id = ?').get(info.lastInsertRowid);
-    const token = createSession(row.id);
-    return sendJson(
-      res,
-      201,
-      { ok: true, user: sanitizeUser(row) },
-      { 'Set-Cookie': buildSessionCookie(token) }
-    );
+    return sendError(res, 403, 'ثبت‌نام عمومی غیرفعال است. برای ایجاد حساب با مدیر تماس بگیرید.');
   }
 
   if (method === 'POST' && pathname === '/api/auth/logout') {

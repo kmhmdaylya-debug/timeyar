@@ -578,54 +578,7 @@ button:disabled {
   gap: 0.95rem;
 }
 
-.demo-box {
-  border-top: 1px solid var(--border);
-  padding-top: 1rem;
-  display: flex;
-  flex-direction: column;
-  gap: 0.6rem;
-}
 
-.demo-title {
-  font-size: 0.8rem;
-  font-weight: 600;
-  color: var(--text-subtle);
-}
-
-.demo-buttons {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0.6rem;
-}
-
-.demo-card {
-  text-align: start;
-  padding: 0.6rem 0.75rem;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--border);
-  background: var(--bg-subtle);
-  display: flex;
-  flex-direction: column;
-  gap: 0.15rem;
-  transition: border-color 160ms ease, background-color 160ms ease;
-}
-
-.demo-card:hover {
-  border-color: var(--primary);
-  background: var(--primary-soft);
-}
-
-.demo-card strong {
-  font-size: 0.85rem;
-  color: var(--text);
-}
-
-.demo-card span {
-  font-size: 0.76rem;
-  color: var(--text-subtle);
-  direction: ltr;
-  text-align: right;
-}
 
 /* =================== Tabs (accessible pattern) =================== */
 .tablist {
@@ -2041,7 +1994,6 @@ dialog.modal[open] {
 
   .form-grid,
   .mode-selector,
-  .demo-buttons,
   .sim-result {
     grid-template-columns: 1fr;
   }

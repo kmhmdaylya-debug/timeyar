@@ -66,20 +66,17 @@
           </ul>
         </section>
 
-        <section class="auth-form-side" aria-label="ورود یا ثبت‌نام">
-          <div class="tablist" role="tablist" aria-label="حالت احراز هویت">
-            <button type="button" role="tab" id="auth-tab-login" aria-selected="true" data-auth-tab="login">ورود به حساب</button>
-            <button type="button" role="tab" id="auth-tab-register" aria-selected="false" data-auth-tab="register">ساخت حساب جدید</button>
-          </div>
+        <section class="auth-form-side" aria-label="ورود به حساب">
+          <h2 id="auth-login-title">ورود به حساب</h2>
 
           <div id="auth-error" class="alert alert-error" role="alert" hidden></div>
 
           <!-- Login panel -->
-          <div role="tabpanel" id="auth-panel-login" aria-labelledby="auth-tab-login">
+          <div id="auth-panel-login" aria-labelledby="auth-login-title">
             <form id="login-form" novalidate>
               <div class="field">
                 <label for="login-username">نام کاربری</label>
-                <input id="login-username" name="username" class="input ltr-input" type="text" autocomplete="username" placeholder="مثلاً ali یا manager" required />
+                <input id="login-username" name="username" class="input ltr-input" type="text" autocomplete="username" placeholder="نام کاربری خود را وارد کنید" required />
               </div>
               <div class="field">
                 <label for="login-password">رمز عبور</label>
@@ -95,55 +92,6 @@
               </button>
             </form>
 
-            <div class="demo-box" style="margin-top: 1.25rem">
-              <span class="demo-title">حساب‌های نمونه برای تست سریع (کلیک کنید):</span>
-              <div class="demo-buttons">
-                <button type="button" class="demo-card" data-demo-user="ali" data-demo-pass="123456">
-                  <strong>حساب کارمند (روزانه ۴ ساعت)</strong>
-                  <span>ali / 123456</span>
-                </button>
-                <button type="button" class="demo-card" data-demo-user="manager" data-demo-pass="admin1234">
-                  <strong>حساب مدیر (مشاهده همه)</strong>
-                  <span>manager / admin1234</span>
-                </button>
-              </div>
-              <button type="button" class="demo-card" data-demo-user="mina" data-demo-pass="123456" style="margin-top: 0.15rem">
-                <strong>حساب کارمند (حالت ماهانه ۳۰ ساعت)</strong>
-                <span>mina / 123456</span>
-              </button>
-            </div>
-          </div>
-
-          <!-- Register panel -->
-          <div role="tabpanel" id="auth-panel-register" aria-labelledby="auth-tab-register" hidden>
-            <form id="register-form" novalidate>
-              <div class="form-grid">
-                <div class="field span-2">
-                  <label for="reg-fullname">نام و نام خانوادگی</label>
-                  <input id="reg-fullname" name="full_name" class="input" type="text" placeholder="مثلاً امیر حسینی" required />
-                </div>
-                <div class="field">
-                  <label for="reg-username">نام کاربری (انگلیسی)</label>
-                  <input id="reg-username" name="username" class="input ltr-input" type="text" autocomplete="username" placeholder="amir" required />
-                </div>
-                <div class="field">
-                  <label for="reg-password">رمز عبور</label>
-                  <input id="reg-password" name="password" class="input ltr-input" type="password" autocomplete="new-password" placeholder="حداقل ۶ کاراکتر" required />
-                </div>
-                <div class="field">
-                  <label for="reg-role">نقش کاربری</label>
-                  <select id="reg-role" name="role" class="select">
-                    <option value="employee">کارمند (ثبت تردد)</option>
-                    <option value="manager">مدیر (مشاهده تیم + ثبت تردد)</option>
-                  </select>
-                </div>
-                <div class="field">
-                  <label for="reg-dept">واحد / تیم</label>
-                  <input id="reg-dept" name="department" class="input" type="text" placeholder="مثلاً فنی یا فروش" />
-                </div>
-              </div>
-              <button type="submit" class="btn btn-primary" style="margin-top: 0.35rem">ایجاد حساب و ورود</button>
-            </form>
           </div>
         </section>
       </div>
