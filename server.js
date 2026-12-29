@@ -840,6 +840,55 @@ async function handleApi(req, res, urlObj) {
   }
 
   // --- Official & Custom Holidays ---
+  if (method === 'GET' && pathname === '/api/holidays/calendar') {
+    const auth = requireAuth(req, res);
+    if (!auth) return;
+    const now = getTehranNowParts();
+    const monthKey = urlObj.searchParams.get('month') || now.jalaliMonthKey;
+    const range = getJalaliMonthRange(monthKey);
+    const holidayMap = getHolidayMapForRange(db, range.startDate, range.endDate, range.jy);
+    const WEEKDAY_ORDER = {
+      'شنبه': 0,
+      'یکشنبه': 1,
+      'دوشنبه': 2,
+      'سه‌شنبه': 3,
+      'چهارشنبه': 4,
+      'پنج‌شنبه': 5,
+      'جمعه': 6,
+    };
+
+    const days = [];
+    for (let i = 0; i < range.daysInMonth; i += 1) {
+      const workDate = require('./lib/jalali').addDaysIso(range.startDate, i);
+      const j = formatJalaliFromIso(workDate);
+      const h = holidayMap.get(workDate) || null;
+      const isWeekend = j.weekdayFa === 'جمعه';
+      days.push({
+        work_date: workDate,
+        jalali_date: j.jalaliDate,
+        jalali_label: j.jalaliLabel,
+        short_label: j.shortLabel,
+        day_number: j.jd,
+        weekday_fa: j.weekdayFa,
+        weekday_index: WEEKDAY_ORDER[j.weekdayFa] ?? 0,
+        is_weekend: isWeekend,
+        is_official_holiday: Boolean(h),
+        holiday_title: h ? h.title : null,
+        holiday_source: h ? h.source : null,
+        is_holiday: isWeekend || Boolean(h),
+        is_today: workDate === now.workDate,
+      });
+    }
+
+    return sendJson(res, 200, {
+      ok: true,
+      month: range,
+      prev_month: shiftJalaliMonth(range.monthKey, -1),
+      next_month: shiftJalaliMonth(range.monthKey, 1),
+      days,
+    });
+  }
+
   if (method === 'GET' && pathname === '/api/holidays') {
     const auth = requireAuth(req, res);
     if (!auth) return;

@@ -1778,21 +1778,69 @@ function openBackfillModal({ userId, userName = null, summary, isManagerMode = f
 }
 
 // ================== Holidays Calendar Modal (Manager) ==================
+const calState = {
+  monthKey: null,
+  prevMonth: null,
+  nextMonth: null,
+  days: [],
+  selectedDay: null,
+  editIsHoliday: false,
+};
+
 function initHolidaysModal() {
+  $('#cal-prev-btn').addEventListener('click', () => {
+    if (calState.prevMonth) openHolidaysModal(calState.prevMonth);
+  });
+  $('#cal-next-btn').addEventListener('click', () => {
+    if (calState.nextMonth) openHolidaysModal(calState.nextMonth);
+  });
+
+  $('#cal-mode-working').addEventListener('click', () => setCalEditorMode(false));
+  $('#cal-mode-holiday').addEventListener('click', () => setCalEditorMode(true));
+
+  $('#cal-day-editor').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!calState.selectedDay) return;
+    showInlineError($('#holidays-modal-error'), '');
+    const d = calState.selectedDay;
+    const btn = $('#cal-save-day-btn');
+    btn.disabled = true;
+    try {
+      if (calState.editIsHoliday) {
+        const title = $('#cal-holiday-title').value.trim() || 'تعطیلی سازمانی';
+        await api('/api/holidays', {
+          method: 'POST',
+          body: { work_date: d.work_date, title },
+        });
+        showToast(`${d.short_label} به‌عنوان تعطیل ثبت شد.`, 'success');
+      } else {
+        await api(`/api/holidays/${d.work_date}`, { method: 'DELETE' });
+        showToast(`${d.short_label} به‌عنوان روز کاری تنظیم شد.`, 'success');
+      }
+      await openHolidaysModal(calState.monthKey, d.work_date);
+      await loadManagerOverview();
+      if (state.selectedEmployeeId) await loadManagerEmployeeDetail(state.selectedEmployeeId);
+    } catch (err) {
+      showInlineError($('#holidays-modal-error'), err.message);
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
   $('#holidays-sync-btn').addEventListener('click', async () => {
     const btn = $('#holidays-sync-btn');
     btn.disabled = true;
     btn.textContent = 'در حال همگام‌سازی...';
     showInlineError($('#holidays-modal-error'), '');
     try {
-      const month = state.selectedMonthKey || state.currentMonthKey;
+      const month = calState.monthKey || state.selectedMonthKey || state.currentMonthKey;
       const res = await api('/api/holidays/sync', { method: 'POST', body: { month } });
-      renderHolidaysList(res.holidays);
       if (res.result.source === 'holidayapi.ir') {
         showToast('تعطیلات ماه از تقویم آنلاین به‌روزرسانی شد.', 'success');
       } else {
         showToast('اتصال به تقویم آنلاین برقرار نشد؛ تعطیلات رسمی داخلی فعال است.', 'default');
       }
+      await openHolidaysModal(month, calState.selectedDay?.work_date || null);
       await loadManagerOverview();
       if (state.selectedEmployeeId) await loadManagerEmployeeDetail(state.selectedEmployeeId);
     } catch (err) {
@@ -1802,47 +1850,124 @@ function initHolidaysModal() {
       btn.textContent = 'به‌روزرسانی از تقویم آنلاین';
     }
   });
-
-  $('#holidays-add-form').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    showInlineError($('#holidays-modal-error'), '');
-    try {
-      await api('/api/holidays', {
-        method: 'POST',
-        body: {
-          work_date: $('#holiday-date-input').value,
-          title: $('#holiday-title-input').value.trim(),
-        },
-      });
-      $('#holiday-title-input').value = '';
-      showToast('تعطیلی جدید اضافه و گزارش‌ها بازمحاسبه شد.', 'success');
-      await openHolidaysModal();
-      await loadManagerOverview();
-      if (state.selectedEmployeeId) await loadManagerEmployeeDetail(state.selectedEmployeeId);
-    } catch (err) {
-      showInlineError($('#holidays-modal-error'), err.message);
-    }
-  });
 }
 
-async function openHolidaysModal() {
-  showInlineError($('#holidays-modal-error'), '');
-  const month = state.selectedMonthKey || state.currentMonthKey;
-  const year = Number(String(month || '1405-10').split('-')[0]) || 1405;
-  $('#holidays-modal-title').textContent = `تقویم تعطیلات رسمی و سازمانی — سال ${toFa(year)}`;
-  if (!$('#holiday-date-input').value && state.serverNow?.workDate) {
-    $('#holiday-date-input').value = state.serverNow.workDate;
+function setCalEditorMode(isHoliday) {
+  calState.editIsHoliday = isHoliday;
+  $('#cal-mode-working').setAttribute('aria-pressed', String(!isHoliday));
+  $('#cal-mode-holiday').setAttribute('aria-pressed', String(isHoliday));
+  $('#cal-title-wrap').hidden = !isHoliday;
+  if (isHoliday) $('#cal-holiday-title').focus();
+}
+
+function selectCalendarDay(day) {
+  calState.selectedDay = day;
+  for (const btn of $$('#cal-grid .cal-day')) {
+    btn.classList.toggle('is-selected', btn.dataset.calDate === day.work_date);
+  }
+  const editor = $('#cal-day-editor');
+  editor.hidden = false;
+  $('#cal-selected-label').textContent = `${day.weekday_fa} ${day.jalali_label}`;
+  const hint = $('#cal-selected-hint');
+  if (day.is_official_holiday) {
+    hint.className = day.holiday_source === 'custom' ? 'badge badge-overtime' : 'badge badge-danger';
+    hint.textContent = day.holiday_source === 'custom' ? 'تعطیل سازمانی' : 'تعطیل رسمی';
+  } else if (day.is_weekend) {
+    hint.className = 'badge badge-danger';
+    hint.textContent = 'جمعه (تعطیل هفتگی)';
+  } else {
+    hint.className = 'badge badge-success';
+    hint.textContent = 'روز کاری عادی';
   }
 
+  $('#cal-holiday-title').value = day.holiday_title || '';
+  setCalEditorMode(Boolean(day.is_official_holiday));
+}
+
+async function openHolidaysModal(targetMonthKey = null, keepSelectedDate = null) {
+  showInlineError($('#holidays-modal-error'), '');
+  const month = targetMonthKey || calState.monthKey || state.selectedMonthKey || state.currentMonthKey;
+  calState.monthKey = month;
+  const year = Number(String(month || '1405-10').split('-')[0]) || 1405;
+
   try {
-    const res = await api(`/api/holidays?year=${year}`);
-    renderHolidaysList(res.holidays);
+    const [calRes, listRes] = await Promise.all([
+      api(`/api/holidays/calendar?month=${encodeURIComponent(month)}`),
+      api(`/api/holidays?year=${year}`),
+    ]);
+    calState.prevMonth = calRes.prev_month;
+    calState.nextMonth = calRes.next_month;
+    calState.days = calRes.days;
+    $('#cal-month-label').textContent = calRes.month.monthLabel;
+    $('#holidays-modal-title').textContent = `تقویم ماهانه و تنظیم روزها — ${calRes.month.monthLabel}`;
+
+    renderCalendarGrid(calRes.days);
+    renderHolidaysList(listRes.holidays);
+
+    const pick =
+      (keepSelectedDate && calRes.days.find((d) => d.work_date === keepSelectedDate)) ||
+      calRes.days.find((d) => d.is_today) ||
+      calRes.days[0];
+    if (pick) selectCalendarDay(pick);
   } catch (err) {
     showInlineError($('#holidays-modal-error'), err.message);
   }
 
   const modal = $('#holidays-modal');
   if (!modal.open) modal.showModal();
+}
+
+function renderCalendarGrid(days) {
+  const grid = $('#cal-grid');
+  if (!days || days.length === 0) {
+    grid.innerHTML = '';
+    return;
+  }
+
+  const firstOffset = days[0].weekday_index || 0;
+  let html = '';
+  for (let i = 0; i < firstOffset; i += 1) {
+    html += `<div class="cal-cell-empty" aria-hidden="true"></div>`;
+  }
+
+  html += days
+    .map((d) => {
+      const cls = [
+        'cal-day',
+        d.is_weekend ? 'is-friday' : '',
+        d.is_official_holiday
+          ? d.holiday_source === 'custom'
+            ? 'is-custom-holiday'
+            : 'is-holiday'
+          : '',
+        d.is_today ? 'is-today' : '',
+      ]
+        .filter(Boolean)
+        .join(' ');
+      const tag = d.is_official_holiday
+        ? d.holiday_title || 'تعطیل'
+        : d.is_weekend
+          ? 'جمعه'
+          : d.is_today
+            ? 'امروز'
+            : '';
+      return `
+        <button type="button" class="${cls}" data-cal-date="${d.work_date}" title="${escapeHtml(d.jalali_label + (d.holiday_title ? ` — ${d.holiday_title}` : ''))}">
+          <span class="cal-num tabular-nums">${toFa(d.day_number)}</span>
+          ${tag ? `<span class="cal-tag">${escapeHtml(tag)}</span>` : ''}
+        </button>
+      `;
+    })
+    .join('');
+
+  grid.innerHTML = html;
+
+  for (const btn of grid.querySelectorAll('[data-cal-date]')) {
+    btn.addEventListener('click', () => {
+      const day = calState.days.find((d) => d.work_date === btn.dataset.calDate);
+      if (day) selectCalendarDay(day);
+    });
+  }
 }
 
 function renderHolidaysList(holidays) {
@@ -1864,7 +1989,7 @@ function renderHolidaysList(holidays) {
             <small>${escapeHtml(weekday)}</small>
           </div>
           <div style="font-size: 0.88rem; font-weight: 500">${escapeHtml(h.title)}</div>
-          <span class="badge ${h.source === 'custom' ? 'badge-primary' : 'badge-danger'}">${srcLabel}</span>
+          <span class="badge ${h.source === 'custom' ? 'badge-overtime' : 'badge-danger'}">${srcLabel}</span>
           <button type="button" class="btn btn-icon btn-ghost btn-sm" data-del-holiday="${h.work_date}" aria-label="حذف تعطیلی" title="حذف">
             <svg class="icon icon-sm text-danger" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path></svg>
           </button>
@@ -1879,7 +2004,7 @@ function renderHolidaysList(holidays) {
       try {
         await api(`/api/holidays/${dateStr}`, { method: 'DELETE' });
         showToast('تعطیلی حذف شد.', 'success');
-        await openHolidaysModal();
+        await openHolidaysModal(calState.monthKey, dateStr);
         await loadManagerOverview();
         if (state.selectedEmployeeId) await loadManagerEmployeeDetail(state.selectedEmployeeId);
       } catch (err) {

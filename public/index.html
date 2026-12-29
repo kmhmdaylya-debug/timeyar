@@ -679,7 +679,7 @@
                 </div>
                 <div class="row-actions no-print" style="flex-wrap: wrap">
                   <input id="mgr-search" type="search" class="input" placeholder="جستجوی نام یا واحد..." style="inline-size: 200px; min-block-size: 36px" aria-label="جستجوی کارمند" />
-                  <button type="button" id="mgr-holidays-btn" class="btn btn-sm">تقویم تعطیلات</button>
+                  <button type="button" id="mgr-holidays-btn" class="btn btn-sm">تقویم ماهانه و تعطیلات</button>
                   <button type="button" id="mgr-add-user-btn" class="btn btn-primary btn-sm">افزودن کارمند</button>
                   <button type="button" id="mgr-export-all-btn" class="btn btn-sm">خروجی اکسل کل تیم</button>
                 </div>
@@ -928,7 +928,7 @@
     <!-- ======================== Native Modal: Holidays Calendar ======================== -->
     <dialog id="holidays-modal" class="modal modal-lg" closedby="any" aria-labelledby="holidays-modal-title">
       <div class="modal-header">
-        <h1 id="holidays-modal-title">تقویم تعطیلات رسمی و سازمانی</h1>
+        <h1 id="holidays-modal-title">تقویم ماهانه و تنظیم روزها</h1>
         <button type="button" class="btn btn-icon btn-ghost btn-sm" data-close-dialog="holidays-modal" aria-label="بستن">
           <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
             <line x1="18" y1="6" x2="6" y2="18"></line>
@@ -938,20 +938,61 @@
       </div>
       <div class="modal-body">
         <div id="holidays-modal-error" class="alert alert-error" role="alert" hidden></div>
-        <div class="backfill-toolbar">
-          <span style="font-size: 0.84rem; color: var(--text-muted)">
-            جمعه‌ها و تمام تاریخ‌های این فهرست جزو روز کاری نیستند و هر ساعت کار در آن‌ها <strong>۱۰۰٪ اضافه‌کاری</strong> محسوب می‌شود.
-          </span>
+        <div class="cal-toolbar">
+          <div class="month-switcher" aria-label="ماه تقویم">
+            <button type="button" id="cal-prev-btn" class="btn btn-icon btn-ghost btn-sm" aria-label="ماه قبل">
+              <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                <polyline points="9 18 15 12 9 6"></polyline>
+              </svg>
+            </button>
+            <span id="cal-month-label" class="month-label">—</span>
+            <button type="button" id="cal-next-btn" class="btn btn-icon btn-ghost btn-sm" aria-label="ماه بعد">
+              <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                <polyline points="15 18 9 12 15 6"></polyline>
+              </svg>
+            </button>
+          </div>
           <button type="button" id="holidays-sync-btn" class="btn btn-sm">به‌روزرسانی از تقویم آنلاین</button>
         </div>
 
-        <form id="holidays-add-form" class="quick-entry-form" style="padding: 0.7rem; background: var(--bg-subtle); border: 1px solid var(--border); border-radius: var(--radius-sm)">
-          <input id="holiday-date-input" type="date" class="input ltr-input" style="inline-size: 160px; min-block-size: 38px" required aria-label="تاریخ تعطیلی" />
-          <input id="holiday-title-input" type="text" class="input" placeholder="عنوان تعطیلی (مثلاً تعطیلی شرکت یا برودت هوا)" style="flex: 1 1 200px; min-block-size: 38px" required />
-          <button type="submit" class="btn btn-primary btn-sm">افزودن تعطیلی</button>
+        <p style="margin: 0; font-size: 0.82rem; color: var(--text-muted)">
+          روی هر روز کلیک کنید تا آن را به‌عنوان <strong>روز کاری</strong> یا <strong>تعطیل (۱۰۰٪ اضافه‌کاری)</strong> تنظیم کنید. جمعه‌ها به‌صورت خودکار تعطیل هفتگی هستند.
+        </p>
+
+        <div>
+          <div class="cal-weekdays" aria-hidden="true">
+            <div class="cal-weekday">شنبه</div>
+            <div class="cal-weekday">یکشنبه</div>
+            <div class="cal-weekday">دوشنبه</div>
+            <div class="cal-weekday">سه‌شنبه</div>
+            <div class="cal-weekday">چهارشنبه</div>
+            <div class="cal-weekday">پنج‌شنبه</div>
+            <div class="cal-weekday is-friday">جمعه</div>
+          </div>
+          <div id="cal-grid" class="cal-grid"></div>
+        </div>
+
+        <form id="cal-day-editor" class="cal-day-editor" hidden>
+          <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0.5rem">
+            <strong id="cal-selected-label">—</strong>
+            <span id="cal-selected-hint" class="badge badge-neutral">—</span>
+          </div>
+          <div class="cal-editor-modes" role="group" aria-label="نوع روز">
+            <button type="button" class="cal-mode-btn" id="cal-mode-working" aria-pressed="true">روز کاری عادی</button>
+            <button type="button" class="cal-mode-btn is-holiday-mode" id="cal-mode-holiday" aria-pressed="false">تعطیل (۱۰۰٪ اضافه‌کاری)</button>
+          </div>
+          <div id="cal-title-wrap" style="display:flex;flex-wrap:wrap;gap:0.5rem;align-items:center" hidden>
+            <input id="cal-holiday-title" type="text" class="input" placeholder="عنوان تعطیلی (مثلاً تعطیلی شرکت، برودت هوا یا مناسبت)" style="flex:1 1 220px;min-block-size:38px" />
+          </div>
+          <div style="display:flex;justify-content:flex-end;gap:0.5rem">
+            <button type="submit" id="cal-save-day-btn" class="btn btn-primary btn-sm">ذخیره وضعیت روز</button>
+          </div>
         </form>
 
-        <div id="holidays-list" class="backfill-list" style="max-block-size: min(46vh, 380px)"></div>
+        <div>
+          <div style="font-size: 0.82rem; font-weight: 700; color: var(--text-muted); margin-block-end: 0.45rem">تعطیلات ثبت‌شده این سال:</div>
+          <div id="holidays-list" class="backfill-list" style="max-block-size: min(26vh, 210px)"></div>
+        </div>
       </div>
       <div class="modal-footer">
         <button type="button" class="btn" data-close-dialog="holidays-modal">بستن</button>
