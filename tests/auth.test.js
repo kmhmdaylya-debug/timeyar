@@ -92,4 +92,15 @@ test('fresh install only has manager; login works and public registration is blo
   db.close();
   const created = await post('/api/manager/users', { username: 'employee', full_name: 'New Employee', password: '123456' }, login.headers.get('set-cookie').split(';')[0]);
   assert.equal(created.status, 201);
+  const cookie = login.headers.get('set-cookie').split(';')[0];
+  const patch = body => fetch(base + '/api/settings/manager-profile', { method: 'PATCH', headers: { 'Content-Type': 'application/json', Cookie: cookie }, body: JSON.stringify(body) });
+  const profile = { username: 'newmanager', full_name: 'Updated Manager', department: 'Team', job_title: 'Lead', new_password: 'newpass123' };
+  assert.equal((await patch({ ...profile, current_password: 'wrong' })).status, 403);
+  assert.equal((await patch({ ...profile, current_password: 'admin1234', username: 'employee' })).status, 409);
+  const updated = await patch({ ...profile, current_password: 'admin1234' });
+  assert.equal(updated.status, 200);
+  assert.equal((await updated.json()).user.username, 'newmanager');
+  assert.equal((await post('/api/auth/login', { username: 'manager', password: 'admin1234' })).status, 401);
+  assert.equal((await post('/api/auth/login', { username: 'newmanager', password: 'newpass123' })).status, 200);
+
 });

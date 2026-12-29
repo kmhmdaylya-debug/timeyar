@@ -14,7 +14,7 @@
       href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700;800&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="/styles.css" />
+    <link rel="stylesheet" href="/styles.css?v=2" />
   </head>
   <body>
     <!-- ======================== Auth Screen ======================== -->
@@ -561,6 +561,18 @@
         <!-- ========== TAB 3: Manager Panel ========== -->
         <section role="tabpanel" id="panel-manager" aria-labelledby="nav-tab-manager" hidden>
           <div class="bento-stack">
+            <article class="card">
+              <div class="card-header"><div><h2 class="card-title">مشخصات مدیر</h2><p class="card-subtitle">ویرایش اطلاعات حساب و رمز ورود</p></div></div>
+              <form id="manager-profile-form" class="form-grid">
+                <div class="field"><label for="manager-name">نام و نام خانوادگی</label><input id="manager-name" class="input" required maxlength="80" /></div>
+                <div class="field"><label for="manager-username">نام کاربری</label><input id="manager-username" class="input ltr-input" required autocomplete="username" /></div>
+                <div class="field"><label for="manager-department">واحد / تیم</label><input id="manager-department" class="input" maxlength="60" /></div>
+                <div class="field"><label for="manager-jobtitle">سمت شغلی</label><input id="manager-jobtitle" class="input" maxlength="60" /></div>
+                <div class="field"><label for="manager-current-password">رمز عبور فعلی (برای تغییر نام کاربری یا رمز)</label><input id="manager-current-password" class="input ltr-input" type="password" autocomplete="current-password" /></div>
+                <div class="field"><label for="manager-new-password">رمز عبور جدید (اختیاری)</label><input id="manager-new-password" class="input ltr-input" type="password" autocomplete="new-password" minlength="6" /></div>
+                <div class="span-2"><button class="btn btn-primary" type="submit">ذخیره مشخصات مدیر</button></div>
+              </form>
+            </article>
             <!-- Manager KPIs -->
             <div class="kpi-grid">
               <article class="kpi-card">
@@ -964,6 +976,6 @@
     <!-- Toast Region -->
     <div id="toast-region" class="toast-region" aria-live="polite" aria-atomic="true"></div>
 
-    <script type="module" src="/app.js"></script>
+    <script type="module" src="/app.js?v=2"></script>
   </body>
 </html>

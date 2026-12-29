@@ -9,7 +9,7 @@ import {
   parseHHMM,
   parseQuickEntryText,
   toFa,
-} from './jalali-client.js';
+} from './jalali-client.js?v=2';
 
 // ================== State ==================
 const state = {
@@ -450,6 +450,7 @@ async function bootstrapAuthenticated() {
     $('#app-shell').hidden = false;
 
     updateHeaderUser();
+    populateManagerProfile();
     startClocks();
 
     const isManager = state.user.role === 'manager';
@@ -1175,8 +1176,33 @@ function populatePolicyForm() {
   $('#policy-form').dispatchEvent(new Event('change'));
 }
 
+function populateManagerProfile() {
+  const u = state.user;
+  if (!u || u.role !== 'manager') return;
+  $('#manager-name').value = u.full_name || '';
+  $('#manager-username').value = u.username || '';
+  $('#manager-department').value = u.department || '';
+  $('#manager-jobtitle').value = u.job_title || '';
+  $('#manager-current-password').value = '';
+  $('#manager-new-password').value = '';
+}
+
 // ================== Manager Panel ==================
 function initManagerUI() {
+  $('#manager-profile-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      const res = await api('/api/settings/manager-profile', { method: 'PATCH', body: {
+        full_name: $('#manager-name').value.trim(), username: $('#manager-username').value.trim(),
+        department: $('#manager-department').value.trim(), job_title: $('#manager-jobtitle').value.trim(),
+        current_password: $('#manager-current-password').value, new_password: $('#manager-new-password').value,
+      }});
+      state.user = res.user;
+      updateHeaderUser();
+      populateManagerProfile();
+      showToast('مشخصات مدیر ذخیره شد.', 'success');
+    } catch (err) { showToast(err.message, 'error'); }
+  });
   $('#mgr-search').addEventListener('input', (e) => {
     state.managerSearch = e.target.value.trim().toLowerCase();
     renderManagerTeamTable();

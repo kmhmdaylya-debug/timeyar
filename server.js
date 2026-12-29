@@ -334,7 +334,7 @@ function serveStatic(req, res, pathname) {
     const contentType = MIME_TYPES[ext] || 'application/octet-stream';
     res.writeHead(200, {
       'Content-Type': contentType,
-      'Cache-Control': ext === '.html' ? 'no-cache' : 'public, max-age=3600',
+      'Cache-Control': ['.html', '.js', '.mjs', '.css'].includes(ext) ? 'no-cache' : 'public, max-age=3600',
     });
     fs.createReadStream(filePath).pipe(res);
   });
@@ -733,6 +733,32 @@ async function handleApi(req, res, urlObj) {
     const auth = requireAuth(req, res);
     if (!auth) return;
     return sendError(res, 403, 'تنظیم ساعت کاری و نحوه محاسبه اضافه‌کاری فقط از طریق پنل مدیر انجام می‌شود.');
+  }
+
+  // --- Manager account settings ---
+  if (method === 'PATCH' && pathname === '/api/settings/manager-profile') {
+    const auth = requireManager(req, res);
+    if (!auth) return;
+    const body = await readJsonBody(req);
+    const current = db.prepare('SELECT * FROM users WHERE id = ?').get(auth.user.id);
+    const username = String(body.username || '').trim().toLowerCase();
+    const fullName = String(body.full_name || '').trim();
+    const department = String(body.department || '').trim().slice(0, 60);
+    const jobTitle = String(body.job_title || '').trim().slice(0, 60);
+    const newPassword = String(body.new_password || '');
+    if (!/^[a-z0-9_.-]{3,30}$/.test(username)) return sendError(res, 400, 'نام کاربری باید ۳ تا ۳۰ کاراکتر انگلیسی معتبر باشد.');
+    if (fullName.length < 2 || fullName.length > 80) return sendError(res, 400, 'نام و نام خانوادگی معتبر وارد کنید.');
+    if (newPassword && newPassword.length < 6) return sendError(res, 400, 'رمز عبور جدید باید حداقل ۶ کاراکتر باشد.');
+    if ((username !== current.username || newPassword) && !verifyPassword(String(body.current_password || ''), current.password_hash)) {
+      return sendError(res, 403, 'رمز عبور فعلی اشتباه است.');
+    }
+    if (db.prepare('SELECT id FROM users WHERE username = ? AND id <> ?').get(username, current.id)) {
+      return sendError(res, 409, 'این نام کاربری قبلاً ثبت شده است.');
+    }
+    db.prepare('UPDATE users SET username = ?, full_name = ?, department = ?, job_title = ?, password_hash = ? WHERE id = ?')
+      .run(username, fullName, department, jobTitle, newPassword ? hashPassword(newPassword) : current.password_hash, current.id);
+    if (newPassword) db.prepare('DELETE FROM sessions WHERE user_id = ? AND token <> ?').run(current.id, auth.token);
+    return sendJson(res, 200, { ok: true, user: sanitizeUser(db.prepare('SELECT * FROM users WHERE id = ?').get(current.id)) });
   }
 
   // --- Profile Update (name / department / job_title) ---
