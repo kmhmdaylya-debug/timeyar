@@ -389,8 +389,11 @@ function initAppShellUI() {
     });
   }
 
-  // Quick Edit Policy
-  $('#quick-edit-policy-btn').addEventListener('click', () => switchNavTab('policy'));
+  // Quick Edit Policy (removed for employees/managers; managed per employee inside Manager Panel)
+  const quickEditBtn = $('#quick-edit-policy-btn');
+  if (quickEditBtn) {
+    quickEditBtn.hidden = true;
+  }
 
   // Filters
   for (const pill of $$('[data-log-filter]')) {
@@ -450,29 +453,27 @@ function initAppShellUI() {
 }
 
 async function switchNavTab(tabName) {
-  if (tabName === 'manager' && state.user?.role !== 'manager') {
-    tabName = 'dashboard';
-  }
-  state.activeNavTab = tabName;
+  const isManager = state.user?.role === 'manager';
+  const target = isManager ? 'manager' : 'dashboard';
+  state.activeNavTab = target;
   for (const btn of $$('[data-nav-tab]')) {
-    btn.setAttribute('aria-selected', String(btn.dataset.navTab === tabName));
+    btn.setAttribute('aria-selected', String(btn.dataset.navTab === target));
   }
-  $('#panel-dashboard').hidden = tabName !== 'dashboard';
-  $('#panel-policy').hidden = tabName !== 'policy';
-  $('#panel-manager').hidden = tabName !== 'manager';
+  $('#panel-dashboard').hidden = target !== 'dashboard';
+  const policyPanel = $('#panel-policy');
+  if (policyPanel) policyPanel.hidden = true;
+  $('#panel-manager').hidden = target !== 'manager';
   await refreshActiveView();
 }
 
 async function refreshActiveView() {
-  if (state.activeNavTab === 'dashboard') {
-    await loadDashboard();
-  } else if (state.activeNavTab === 'policy') {
-    populatePolicyForm();
-  } else if (state.activeNavTab === 'manager') {
+  if (state.user?.role === 'manager') {
     await loadManagerOverview();
     if (state.selectedEmployeeId) {
       await loadManagerEmployeeDetail(state.selectedEmployeeId);
     }
+  } else {
+    await loadDashboard();
   }
 }
 
@@ -491,14 +492,13 @@ async function bootstrapAuthenticated() {
     updateHeaderUser();
     startClocks();
 
-    // If manager just signed in, default to Dashboard (they can switch to Manager tab or see it prominently)
-    $('#nav-tab-manager').hidden = state.user.role !== 'manager';
-    if (state.user.role === 'manager' && state.activeNavTab === 'dashboard') {
-      await loadDashboard();
-    } else {
-      await refreshActiveView();
-    }
-    populatePolicyForm();
+    const isManager = state.user.role === 'manager';
+    $('#nav-tab-dashboard').hidden = isManager;
+    $('#nav-tab-manager').hidden = !isManager;
+    const policyPanel = $('#panel-policy');
+    if (policyPanel) policyPanel.hidden = true;
+
+    await switchNavTab(isManager ? 'manager' : 'dashboard');
   } catch (err) {
     if (err.status === 401) {
       $('#app-shell').hidden = true;

@@ -787,31 +787,11 @@ async function handleApi(req, res, urlObj) {
     }
   }
 
-  // --- Self Policy Settings ---
+  // --- Self Policy Settings (disabled for employees; manager configures per employee) ---
   if (method === 'PATCH' && pathname === '/api/settings/policy') {
     const auth = requireAuth(req, res);
     if (!auth) return;
-    const body = await readJsonBody(req);
-    const current = db.prepare('SELECT * FROM users WHERE id = ?').get(auth.user.id);
-    const next = normalizePolicyInput(body, current);
-    if (next.error) return sendError(res, 400, next.error);
-
-    db.prepare(
-      `UPDATE users
-       SET overtime_mode = ?, daily_target_minutes = ?, monthly_target_minutes = ?,
-           hourly_rate = ?, overtime_multiplier = ?
-       WHERE id = ?`
-    ).run(
-      next.overtime_mode,
-      next.daily_target_minutes,
-      next.monthly_target_minutes,
-      next.hourly_rate,
-      next.overtime_multiplier,
-      auth.user.id
-    );
-
-    const updated = db.prepare('SELECT * FROM users WHERE id = ?').get(auth.user.id);
-    return sendJson(res, 200, { ok: true, user: sanitizeUser(updated) });
+    return sendError(res, 403, 'تنظیم ساعت کاری و نحوه محاسبه اضافه‌کاری فقط از طریق پنل مدیر انجام می‌شود.');
   }
 
   // --- Profile Update (name / department / job_title) ---
@@ -946,7 +926,7 @@ async function handleApi(req, res, urlObj) {
     const monthKey = urlObj.searchParams.get('month') || now.jalaliMonthKey;
     const range = getJalaliMonthRange(monthKey);
     const users = db
-      .prepare("SELECT * FROM users ORDER BY CASE role WHEN 'employee' THEN 0 ELSE 1 END, full_name ASC")
+      .prepare("SELECT * FROM users WHERE role = 'employee' ORDER BY full_name ASC")
       .all();
 
     let teamTotalMinutes = 0;
@@ -1191,7 +1171,7 @@ async function handleApi(req, res, urlObj) {
       if (!row) return sendError(res, 404, 'کاربر پیدا نشد.');
       users = [row];
     } else {
-      users = db.prepare('SELECT * FROM users ORDER BY full_name ASC').all();
+      users = db.prepare("SELECT * FROM users WHERE role = 'employee' ORDER BY full_name ASC").all();
     }
 
     const items = users.map((u) => ({
