@@ -1,0 +1,951 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>تایم‌یار — سامانه ثبت ورود و خروج و محاسبه اضافه‌کاری</title>
+    <meta
+      name="description"
+      content="ثبت سریع ورود و خروج، محاسبه خودکار ساعت کاری و اضافه‌کاری روزانه یا ماهانه و پنل گزارش‌گیری مدیر با تقویم شمسی."
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <!-- ======================== Auth Screen ======================== -->
+    <div id="auth-screen" class="auth-screen">
+      <div class="auth-shell">
+        <section class="auth-hero" aria-label="معرفی تایم‌یار">
+          <div>
+            <div class="brand-mark">
+              <span class="brand-logo" aria-hidden="true">
+                <svg class="icon-lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="12" cy="12" r="9"></circle>
+                  <path d="M12 7v5l3 2"></path>
+                </svg>
+              </span>
+              <span>تایم‌یار</span>
+            </div>
+            <h1 style="margin-top: 1.8rem">ثبت ورود و خروج،<br />محاسبه دقیق اضافه‌کاری</h1>
+            <p>
+              زمان ورود و خروج خود را با یک کلیک ثبت کنید، سقف ساعت کاری روزانه یا ماهانه خود را تعیین کنید و گزارش شفاف را در اختیار مدیر بگذارید.
+            </p>
+          </div>
+
+          <ul class="feature-list">
+            <li>
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
+                <polyline points="22 4 12 14.01 9 11.01"></polyline>
+              </svg>
+              ثبت سریع ورود و خروج با تایمر زنده و پشتیبانی از چند شیفت در روز
+            </li>
+            <li>
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+                <line x1="16" y1="2" x2="16" y2="6"></line>
+                <line x1="8" y1="2" x2="8" y2="6"></line>
+                <line x1="3" y1="10" x2="21" y2="10"></line>
+              </svg>
+              محاسبه اضافه‌کاری در دو حالت: روزانه (مثلاً ۴ ساعت) یا ماهانه
+            </li>
+            <li>
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+                <circle cx="9" cy="7" r="4"></circle>
+                <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
+                <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+              </svg>
+              پنل اختصاصی مدیر برای مشاهده تردد، تأیید و خروجی اکسل
+            </li>
+          </ul>
+        </section>
+
+        <section class="auth-form-side" aria-label="ورود یا ثبت‌نام">
+          <div class="tablist" role="tablist" aria-label="حالت احراز هویت">
+            <button type="button" role="tab" id="auth-tab-login" aria-selected="true" data-auth-tab="login">ورود به حساب</button>
+            <button type="button" role="tab" id="auth-tab-register" aria-selected="false" data-auth-tab="register">ساخت حساب جدید</button>
+          </div>
+
+          <div id="auth-error" class="alert alert-error" role="alert" hidden></div>
+
+          <!-- Login panel -->
+          <div role="tabpanel" id="auth-panel-login" aria-labelledby="auth-tab-login">
+            <form id="login-form" novalidate>
+              <div class="field">
+                <label for="login-username">نام کاربری</label>
+                <input id="login-username" name="username" class="input ltr-input" type="text" autocomplete="username" placeholder="مثلاً ali یا manager" required />
+              </div>
+              <div class="field">
+                <label for="login-password">رمز عبور</label>
+                <input id="login-password" name="password" class="input ltr-input" type="password" autocomplete="current-password" placeholder="••••••" required />
+              </div>
+              <button type="submit" class="btn btn-primary" style="margin-top: 0.35rem">
+                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"></path>
+                  <polyline points="10 17 15 12 10 7"></polyline>
+                  <line x1="15" y1="12" x2="3" y2="12"></line>
+                </svg>
+                ورود به تایم‌یار
+              </button>
+            </form>
+
+            <div class="demo-box" style="margin-top: 1.25rem">
+              <span class="demo-title">حساب‌های نمونه برای تست سریع (کلیک کنید):</span>
+              <div class="demo-buttons">
+                <button type="button" class="demo-card" data-demo-user="ali" data-demo-pass="123456">
+                  <strong>حساب کارمند (روزانه ۴ ساعت)</strong>
+                  <span>ali / 123456</span>
+                </button>
+                <button type="button" class="demo-card" data-demo-user="manager" data-demo-pass="admin1234">
+                  <strong>حساب مدیر (مشاهده همه)</strong>
+                  <span>manager / admin1234</span>
+                </button>
+              </div>
+              <button type="button" class="demo-card" data-demo-user="mina" data-demo-pass="123456" style="margin-top: 0.15rem">
+                <strong>حساب کارمند (حالت ماهانه ۳۰ ساعت)</strong>
+                <span>mina / 123456</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Register panel -->
+          <div role="tabpanel" id="auth-panel-register" aria-labelledby="auth-tab-register" hidden>
+            <form id="register-form" novalidate>
+              <div class="form-grid">
+                <div class="field span-2">
+                  <label for="reg-fullname">نام و نام خانوادگی</label>
+                  <input id="reg-fullname" name="full_name" class="input" type="text" placeholder="مثلاً امیر حسینی" required />
+                </div>
+                <div class="field">
+                  <label for="reg-username">نام کاربری (انگلیسی)</label>
+                  <input id="reg-username" name="username" class="input ltr-input" type="text" autocomplete="username" placeholder="amir" required />
+                </div>
+                <div class="field">
+                  <label for="reg-password">رمز عبور</label>
+                  <input id="reg-password" name="password" class="input ltr-input" type="password" autocomplete="new-password" placeholder="حداقل ۶ کاراکتر" required />
+                </div>
+                <div class="field">
+                  <label for="reg-role">نقش کاربری</label>
+                  <select id="reg-role" name="role" class="select">
+                    <option value="employee">کارمند (ثبت تردد)</option>
+                    <option value="manager">مدیر (مشاهده تیم + ثبت تردد)</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="reg-dept">واحد / تیم</label>
+                  <input id="reg-dept" name="department" class="input" type="text" placeholder="مثلاً فنی یا فروش" />
+                </div>
+              </div>
+              <button type="submit" class="btn btn-primary" style="margin-top: 0.35rem">ایجاد حساب و ورود</button>
+            </form>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <!-- ======================== Main Application ======================== -->
+    <div id="app-shell" hidden>
+      <header class="app-header">
+        <div class="app-header-inner">
+          <div class="header-brand">
+            <span class="brand-logo" aria-hidden="true">
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="9"></circle>
+                <path d="M12 7v5l3 2"></path>
+              </svg>
+            </span>
+            <div class="header-brand-text">
+              <strong>تایم‌یار</strong>
+              <small>ثبت تردد و اضافه‌کاری</small>
+            </div>
+          </div>
+
+          <div class="header-clock" aria-live="off">
+            <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <circle cx="12" cy="12" r="9"></circle>
+              <path d="M12 7v5l3 2"></path>
+            </svg>
+            <span id="header-date">—</span>
+            <span>•</span>
+            <strong id="header-time" class="tabular-nums">--:--:--</strong>
+          </div>
+
+          <div class="header-actions">
+            <button type="button" id="theme-toggle" class="btn btn-icon btn-ghost" aria-label="تغییر تم روشن یا تیره" title="تغییر تم">
+              <svg id="theme-icon-moon" class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+              </svg>
+              <svg id="theme-icon-sun" class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
+                <circle cx="12" cy="12" r="5"></circle>
+                <line x1="12" y1="1" x2="12" y2="3"></line>
+                <line x1="12" y1="21" x2="12" y2="23"></line>
+                <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+                <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+                <line x1="1" y1="12" x2="3" y2="12"></line>
+                <line x1="21" y1="12" x2="23" y2="12"></line>
+                <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+                <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+              </svg>
+            </button>
+
+            <div class="user-pill">
+              <span id="header-avatar" class="avatar" aria-hidden="true">ع</span>
+              <div class="user-pill-info">
+                <strong id="header-user-name">—</strong>
+                <small id="header-user-role">—</small>
+              </div>
+            </div>
+
+            <button type="button" id="logout-btn" class="btn btn-sm btn-ghost" title="خروج از حساب">
+              <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
+                <polyline points="16 17 21 12 16 7"></polyline>
+                <line x1="21" y1="12" x2="9" y2="12"></line>
+              </svg>
+              <span class="logout-label">خروج</span>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <main class="app-main">
+        <!-- Top Navigation Tabs + Month Switcher -->
+        <div class="nav-tabs-bar no-print">
+          <div class="tablist" role="tablist" aria-label="بخش‌های اصلی سامانه">
+            <button type="button" role="tab" id="nav-tab-dashboard" aria-selected="true" data-nav-tab="dashboard">
+              <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <rect x="3" y="3" width="7" height="7" rx="1"></rect>
+                <rect x="14" y="3" width="7" height="7" rx="1"></rect>
+                <rect x="14" y="14" width="7" height="7" rx="1"></rect>
+                <rect x="3" y="14" width="7" height="7" rx="1"></rect>
+              </svg>
+              داشبورد من
+            </button>
+            <button type="button" role="tab" id="nav-tab-policy" aria-selected="false" data-nav-tab="policy">
+              <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <circle cx="12" cy="12" r="3"></circle>
+                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.09a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.09a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+              </svg>
+              تنظیمات ساعت کاری
+            </button>
+            <button type="button" role="tab" id="nav-tab-manager" aria-selected="false" data-nav-tab="manager" hidden>
+              <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+                <circle cx="9" cy="7" r="4"></circle>
+                <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
+                <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+              </svg>
+              پنل مدیریت
+            </button>
+          </div>
+
+          <div class="month-switcher" aria-label="انتخاب ماه شمسی">
+            <button type="button" id="month-prev-btn" class="btn btn-icon btn-ghost btn-sm" aria-label="ماه قبل" title="ماه قبل">
+              <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                <polyline points="9 18 15 12 9 6"></polyline>
+              </svg>
+            </button>
+            <span id="month-label" class="month-label">—</span>
+            <button type="button" id="month-next-btn" class="btn btn-icon btn-ghost btn-sm" aria-label="ماه بعد" title="ماه بعد">
+              <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                <polyline points="15 18 9 12 15 6"></polyline>
+              </svg>
+            </button>
+            <button type="button" id="month-today-btn" class="btn btn-ghost btn-sm" style="padding-inline: 0.55rem">امروز</button>
+          </div>
+        </div>
+
+        <!-- ========== TAB 1: Employee Dashboard ========== -->
+        <section role="tabpanel" id="panel-dashboard" aria-labelledby="nav-tab-dashboard">
+          <div class="bento-stack">
+            <!-- Hero Row -->
+            <div class="bento-top-grid">
+              <!-- Live Check-In / Out Card -->
+              <article id="clock-card" class="card clock-card">
+                <div class="clock-top-row">
+                  <div class="clock-timer-block">
+                    <span class="clock-timer-label">مدت کار شیفت فعال امروز</span>
+                    <div id="live-timer" class="clock-timer tabular-nums">۰۰:۰۰:۰۰</div>
+                    <span id="live-since" class="clock-since">در حال حاضر ورود فعالی ثبت نشده است.</span>
+                  </div>
+                  <span id="live-status-badge" class="badge badge-neutral">
+                    <span class="badge-dot"></span>
+                    خارج از شیفت
+                  </span>
+                </div>
+
+                <div class="clock-controls">
+                  <input
+                    id="clock-note-input"
+                    type="text"
+                    class="input clock-note-input"
+                    placeholder="یادداشت اختیاری (مثلاً دورکاری یا جلسه)..."
+                    maxlength="180"
+                    aria-label="یادداشت تردد"
+                  />
+                  <button type="button" id="clock-action-btn" class="btn btn-success btn-clock">
+                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                      <polygon points="5 3 19 12 5 21 5 3"></polygon>
+                    </svg>
+                    ثبت ورود
+                  </button>
+                </div>
+
+                <div class="today-mini-stats">
+                  <div class="mini-stat">
+                    <span>جمع کار امروز</span>
+                    <strong id="today-total" class="tabular-nums">۰۰:۰۰</strong>
+                  </div>
+                  <div class="mini-stat">
+                    <span>ساعت عادی امروز</span>
+                    <strong id="today-regular" class="tabular-nums">۰۰:۰۰</strong>
+                  </div>
+                  <div class="mini-stat">
+                    <span>اضافه‌کاری امروز</span>
+                    <strong id="today-overtime" class="tabular-nums text-overtime">۰۰:۰۰</strong>
+                  </div>
+                </div>
+
+                <!-- Quick Manual Range Entry ("از 8 تا 10") -->
+                <div class="quick-entry-bar no-print">
+                  <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0.4rem">
+                    <label for="quick-entry-input" class="quick-entry-label">
+                      <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                        <path d="M12 20h9"></path>
+                        <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
+                      </svg>
+                      ثبت دستی سریع (متنی):
+                    </label>
+                    <div class="quick-chips" aria-label="نمونه عبارت‌ها">
+                      <button type="button" class="quick-chip" data-quick-sample="از 8 تا 10">از 8 تا 10</button>
+                      <button type="button" class="quick-chip" data-quick-sample="5 دی از 8 تا 12">5 دی 8 تا 12</button>
+                      <button type="button" class="quick-chip" data-quick-sample="دیروز از 8 تا 12">دیروز 8 تا 12</button>
+                    </div>
+                  </div>
+                  <form id="quick-entry-form" class="quick-entry-form" novalidate>
+                    <input
+                      id="quick-entry-input"
+                      type="text"
+                      class="input quick-entry-input"
+                      placeholder="مثلاً: از 8 تا 10 یا 5 دی 9:30 تا 14 دورکاری"
+                      autocomplete="off"
+                    />
+                    <select id="quick-entry-date" class="select quick-entry-date" aria-label="انتخاب روز شمسی"></select>
+                    <button type="submit" class="btn btn-primary btn-sm" id="quick-entry-submit">ثبت بازه</button>
+                    <button type="button" class="btn btn-sm" id="open-backfill-btn" title="ثبت یکجای روزهای گذشته ماه">
+                      <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                        <rect x="3" y="4" width="18" height="18" rx="2"></rect>
+                        <line x1="16" y1="2" x2="16" y2="6"></line>
+                        <line x1="8" y1="2" x2="8" y2="6"></line>
+                        <line x1="3" y1="10" x2="21" y2="10"></line>
+                      </svg>
+                      روزهای قبل
+                    </button>
+                  </form>
+                  <div id="quick-entry-preview" class="quick-entry-preview" aria-live="polite" hidden></div>
+                </div>
+              </article>
+
+              <!-- Policy & Progress Card -->
+              <article class="card policy-card">
+                <div>
+                  <div class="card-header" style="margin-block-end: 0.75rem">
+                    <div>
+                      <h2 class="card-title">قانون محاسبه اضافه‌کاری</h2>
+                      <p class="card-subtitle">بر اساس تنظیمات شخصی شما</p>
+                    </div>
+                    <button type="button" id="quick-edit-policy-btn" class="btn btn-sm">ویرایش</button>
+                  </div>
+
+                  <div class="policy-mode-highlight">
+                    <div>
+                      <div id="dash-policy-badge" class="badge badge-primary">حالت روزانه</div>
+                      <p id="dash-policy-desc" class="card-subtitle" style="margin-top: 0.45rem">—</p>
+                    </div>
+                    <div id="dash-policy-value" class="big-target tabular-nums">۰۴:۰۰</div>
+                  </div>
+                </div>
+
+                <div class="progress-block">
+                  <div class="progress-meta">
+                    <span id="dash-progress-label">پیشرفت موظفی ماه</span>
+                    <strong id="dash-progress-pct" class="tabular-nums">۰٪</strong>
+                  </div>
+                  <div class="progress-track" role="progressbar" aria-label="درصد تحقق ساعت موظفی" aria-valuemin="0" aria-valuemax="100" id="dash-progress-bar" aria-valuenow="0">
+                    <div id="dash-progress-regular" class="progress-fill-regular" style="width: 0%"></div>
+                    <div id="dash-progress-overtime" class="progress-fill-overtime" style="width: 0%"></div>
+                  </div>
+                  <div class="progress-meta" style="font-size: 0.78rem">
+                    <span id="dash-progress-detail">—</span>
+                    <span id="dash-overtime-start">—</span>
+                  </div>
+                </div>
+              </article>
+            </div>
+
+            <!-- 4 KPI Cards -->
+            <div class="kpi-grid">
+              <article class="kpi-card">
+                <div class="kpi-top">
+                  <span class="kpi-label">کل ساعات کار ماه</span>
+                  <span class="kpi-icon-box kpi-icon-primary" aria-hidden="true">
+                    <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <circle cx="12" cy="12" r="9"></circle>
+                      <path d="M12 7v5l3 2"></path>
+                    </svg>
+                  </span>
+                </div>
+                <div id="kpi-total" class="kpi-value tabular-nums">۰۰:۰۰</div>
+                <div id="kpi-total-foot" class="kpi-foot">—</div>
+              </article>
+
+              <article class="kpi-card">
+                <div class="kpi-top">
+                  <span class="kpi-label">ساعات عادی (موظفی)</span>
+                  <span class="kpi-icon-box kpi-icon-success" aria-hidden="true">
+                    <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
+                      <polyline points="22 4 12 14.01 9 11.01"></polyline>
+                    </svg>
+                  </span>
+                </div>
+                <div id="kpi-regular" class="kpi-value tabular-nums text-success">۰۰:۰۰</div>
+                <div id="kpi-regular-foot" class="kpi-foot">—</div>
+              </article>
+
+              <article class="kpi-card">
+                <div class="kpi-top">
+                  <span class="kpi-label">مجموع اضافه‌کاری</span>
+                  <span class="kpi-icon-box kpi-icon-overtime" aria-hidden="true">
+                    <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
+                    </svg>
+                  </span>
+                </div>
+                <div id="kpi-overtime" class="kpi-value tabular-nums text-overtime">۰۰:۰۰</div>
+                <div id="kpi-overtime-foot" class="kpi-foot">—</div>
+              </article>
+
+              <article class="kpi-card">
+                <div class="kpi-top">
+                  <span id="kpi-4-label" class="kpi-label">روزهای حضور</span>
+                  <span class="kpi-icon-box kpi-icon-neutral" aria-hidden="true">
+                    <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <rect x="3" y="4" width="18" height="18" rx="2"></rect>
+                      <line x1="16" y1="2" x2="16" y2="6"></line>
+                      <line x1="8" y1="2" x2="8" y2="6"></line>
+                      <line x1="3" y1="10" x2="21" y2="10"></line>
+                    </svg>
+                  </span>
+                </div>
+                <div id="kpi-days" class="kpi-value tabular-nums">۰</div>
+                <div id="kpi-days-foot" class="kpi-foot">—</div>
+              </article>
+            </div>
+
+            <!-- Chart Card -->
+            <article class="card">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title">نمودار ساعت کار روزانه ماه</h2>
+                  <p class="card-subtitle">تفکیک ساعات عادی و اضافه‌کاری در هر روز شمسی</p>
+                </div>
+                <div class="chart-legend">
+                  <span class="legend-item"><span class="legend-swatch" style="background: var(--primary)"></span>ساعت عادی</span>
+                  <span class="legend-item"><span class="legend-swatch" style="background: var(--overtime-solid)"></span>اضافه‌کاری</span>
+                  <span id="chart-target-legend" class="legend-item"><span class="legend-swatch dashed"></span>سقف روزانه</span>
+                </div>
+              </div>
+              <div id="dash-chart" class="chart-scroll"></div>
+            </article>
+
+            <!-- Monthly Attendance Log Table -->
+            <article class="card">
+              <div class="card-header">
+                <div>
+                  <h2 id="dash-table-caption" class="card-title">ریز ورود و خروج ماهانه</h2>
+                  <p class="card-subtitle">امکان افزودن یا ویرایش دستی شیفت‌ها و مشاهده وضعیت تأیید مدیر</p>
+                </div>
+                <div class="row-actions no-print" style="flex-wrap: wrap">
+                  <div class="filter-pills" role="group" aria-label="فیلتر روزها">
+                    <button type="button" class="filter-pill" data-log-filter="recorded" aria-pressed="true">روزهای دارای ثبت</button>
+                    <button type="button" class="filter-pill" data-log-filter="overtime" aria-pressed="false">دارای اضافه‌کاری</button>
+                    <button type="button" class="filter-pill" data-log-filter="all" aria-pressed="false">کل ماه</button>
+                  </div>
+                  <button type="button" id="dash-backfill-btn" class="btn btn-sm">ثبت گروهی روزهای قبل</button>
+                  <button type="button" id="add-manual-entry-btn" class="btn btn-primary btn-sm">
+                    <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                      <line x1="12" y1="5" x2="12" y2="19"></line>
+                      <line x1="5" y1="12" x2="19" y2="12"></line>
+                    </svg>
+                    ثبت دستی
+                  </button>
+                  <button type="button" id="export-self-csv-btn" class="btn btn-sm">خروجی اکسل</button>
+                  <button type="button" id="print-self-btn" class="btn btn-sm">چاپ</button>
+                </div>
+              </div>
+              <div id="dash-table-container"></div>
+            </article>
+          </div>
+        </section>
+
+        <!-- ========== TAB 2: Policy & Account Settings ========== -->
+        <section role="tabpanel" id="panel-policy" aria-labelledby="nav-tab-policy" hidden>
+          <div class="bento-stack">
+            <article class="card">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title">تنظیم ساعت کاری و نحوه محاسبه اضافه‌کاری</h2>
+                  <p class="card-subtitle">انتخاب کنید اضافه‌کاری شما بر اساس سقف روزانه محاسبه شود یا مجموع ساعت موظفی ماهانه</p>
+                </div>
+              </div>
+
+              <form id="policy-form">
+                <fieldset style="border: 0; padding: 0; margin: 0 0 1.25rem">
+                  <legend class="field-label" style="margin-bottom: 0.55rem">روش محاسبه اضافه‌کاری</legend>
+                  <div class="mode-selector">
+                    <label class="mode-option">
+                      <input type="radio" name="overtime_mode" value="daily" checked />
+                      <strong>حالت روزانه (ساعت ثابت در هر روز)</strong>
+                      <span>مثلاً ۴ ساعت در روز؛ هر دقیقه‌ای که در یک روز بیشتر کار کنید مستقیماً اضافه‌کاری می‌شود.</span>
+                    </label>
+                    <label class="mode-option">
+                      <input type="radio" name="overtime_mode" value="monthly" />
+                      <strong>حالت ماهانه (سقف کل ساعت در ماه)</strong>
+                      <span>مثلاً ۸۸ یا ۱۶۰ ساعت در ماه؛ ساعات کار کل ماه جمع می‌شود و مقدار بیشتر از سقف به اضافه‌کاری می‌رود.</span>
+                    </label>
+                  </div>
+                </fieldset>
+
+                <div class="form-grid">
+                  <div class="field" id="policy-daily-group">
+                    <label for="policy-daily-hours">ساعت کار موظفی روزانه</label>
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem">
+                      <input id="policy-daily-hours" type="number" min="0" max="24" class="input tabular-nums" placeholder="ساعت" />
+                      <input id="policy-daily-mins" type="number" min="0" max="59" class="input tabular-nums" placeholder="دقیقه" />
+                    </div>
+                    <span class="field-hint">مثال: ۴ ساعت و ۰ دقیقه (پیش‌فرض)</span>
+                  </div>
+
+                  <div class="field" id="policy-monthly-group">
+                    <label for="policy-monthly-hours">ساعت کار موظفی ماهانه</label>
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem">
+                      <input id="policy-monthly-hours" type="number" min="1" max="744" class="input tabular-nums" placeholder="ساعت" />
+                      <input id="policy-monthly-mins" type="number" min="0" max="59" class="input tabular-nums" placeholder="دقیقه" />
+                    </div>
+                    <span class="field-hint">مثال: ۸۸ ساعت (۲۲ روز × ۴ ساعت) یا ۱۷۶ ساعت</span>
+                  </div>
+
+                  <div class="field">
+                    <label for="policy-hourly-rate">نرخ ساعتی پایه (تومان - اختیاری)</label>
+                    <input id="policy-hourly-rate" type="number" min="0" step="1000" class="input tabular-nums" placeholder="مثلاً 180000" />
+                    <span class="field-hint">برای برآورد مبلغ اضافه‌کاری؛ اگر نمی‌خواهید، ۰ بگذارید.</span>
+                  </div>
+
+                  <div class="field">
+                    <label for="policy-multiplier">ضریب اضافه‌کاری</label>
+                    <input id="policy-multiplier" type="number" min="1" max="5" step="0.05" class="input tabular-nums" placeholder="1.4" />
+                    <span class="field-hint">ضریب رایج قانون کار ۱.۴ (۴۰٪ بیشتر از ساعت عادی)</span>
+                  </div>
+                </div>
+
+                <!-- Live Example Simulator -->
+                <div class="simulator-box">
+                  <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.6rem">
+                    <strong id="sim-title">شبیه‌ساز سریع محاسبه اضافه‌کاری</strong>
+                    <label style="display: inline-flex; align-items: center; gap: 0.5rem; font-size: 0.86rem">
+                      <span id="sim-input-label">ساعت کار فرضی در یک روز:</span>
+                      <input id="sim-hours" type="number" min="0" max="744" step="0.5" value="6" class="input tabular-nums" style="inline-size: 92px; min-block-size: 36px" />
+                      <span>ساعت</span>
+                    </label>
+                  </div>
+                  <div class="sim-result">
+                    <div class="sim-pill">
+                      <small>ساعت عادی</small>
+                      <strong id="sim-regular" class="tabular-nums text-success">۰۴:۰۰</strong>
+                    </div>
+                    <div class="sim-pill">
+                      <small>اضافه‌کاری</small>
+                      <strong id="sim-overtime" class="tabular-nums text-overtime">۰۲:۰۰</strong>
+                    </div>
+                    <div class="sim-pill">
+                      <small>برآورد مبلغ اضافه‌کاری</small>
+                      <strong id="sim-pay" class="tabular-nums">—</strong>
+                    </div>
+                  </div>
+                </div>
+
+                <div style="display: flex; justify-content: flex-end; gap: 0.6rem; margin-top: 1.15rem">
+                  <button type="submit" class="btn btn-primary">ذخیره تنظیمات ساعت کاری</button>
+                </div>
+              </form>
+            </article>
+
+            <article class="card">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title">مشخصات حساب کاربری</h2>
+                  <p class="card-subtitle">نام و سمت شما در پنل مدیر نمایش داده می‌شود</p>
+                </div>
+              </div>
+              <form id="profile-form" class="form-grid">
+                <div class="field">
+                  <label for="profile-fullname">نام و نام خانوادگی</label>
+                  <input id="profile-fullname" class="input" type="text" required />
+                </div>
+                <div class="field">
+                  <label for="profile-department">واحد / تیم</label>
+                  <input id="profile-department" class="input" type="text" />
+                </div>
+                <div class="field span-2">
+                  <label for="profile-jobtitle">سمت شغلی</label>
+                  <input id="profile-jobtitle" class="input" type="text" />
+                </div>
+                <div class="span-2" style="display: flex; justify-content: flex-end">
+                  <button type="submit" class="btn">ذخیره مشخصات</button>
+                </div>
+              </form>
+            </article>
+          </div>
+        </section>
+
+        <!-- ========== TAB 3: Manager Panel ========== -->
+        <section role="tabpanel" id="panel-manager" aria-labelledby="nav-tab-manager" hidden>
+          <div class="bento-stack">
+            <!-- Manager KPIs -->
+            <div class="kpi-grid">
+              <article class="kpi-card">
+                <div class="kpi-top">
+                  <span class="kpi-label">تعداد کارمندان</span>
+                  <span class="kpi-icon-box kpi-icon-primary" aria-hidden="true">
+                    <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+                      <circle cx="9" cy="7" r="4"></circle>
+                    </svg>
+                  </span>
+                </div>
+                <div id="mgr-kpi-users" class="kpi-value tabular-nums">۰</div>
+                <div class="kpi-foot">کاربر ثبت‌شده در سامانه</div>
+              </article>
+
+              <article class="kpi-card">
+                <div class="kpi-top">
+                  <span class="kpi-label">حاضر در این لحظه</span>
+                  <span class="kpi-icon-box kpi-icon-success" aria-hidden="true">
+                    <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <circle cx="12" cy="12" r="9"></circle>
+                      <path d="M12 7v5l3 2"></path>
+                    </svg>
+                  </span>
+                </div>
+                <div id="mgr-kpi-present" class="kpi-value tabular-nums text-success">۰</div>
+                <div class="kpi-foot">دارای ورود فعال بدون خروج</div>
+              </article>
+
+              <article class="kpi-card">
+                <div class="kpi-top">
+                  <span class="kpi-label">مجموع ساعات تیم</span>
+                  <span class="kpi-icon-box kpi-icon-primary" aria-hidden="true">
+                    <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
+                    </svg>
+                  </span>
+                </div>
+                <div id="mgr-kpi-total" class="kpi-value tabular-nums">۰۰:۰۰</div>
+                <div id="mgr-kpi-regular" class="kpi-foot">—</div>
+              </article>
+
+              <article class="kpi-card">
+                <div class="kpi-top">
+                  <span class="kpi-label">اضافه‌کاری کل تیم</span>
+                  <span class="kpi-icon-box kpi-icon-overtime" aria-hidden="true">
+                    <svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
+                    </svg>
+                  </span>
+                </div>
+                <div id="mgr-kpi-overtime" class="kpi-value tabular-nums text-overtime">۰۰:۰۰</div>
+                <div id="mgr-kpi-pending" class="kpi-foot">—</div>
+              </article>
+            </div>
+
+            <!-- Team Table Card -->
+            <article class="card">
+              <div class="card-header">
+                <div>
+                  <h2 id="mgr-team-caption" class="card-title">گزارش وضعیت و ساعات کاری تیم</h2>
+                  <p class="card-subtitle">برای دیدن ریز ورود و خروج و تأیید اضافه‌کاری روی «مشاهده گزارش» هر کارمند کلیک کنید</p>
+                </div>
+                <div class="row-actions no-print" style="flex-wrap: wrap">
+                  <input id="mgr-search" type="search" class="input" placeholder="جستجوی نام یا واحد..." style="inline-size: 200px; min-block-size: 36px" aria-label="جستجوی کارمند" />
+                  <button type="button" id="mgr-add-user-btn" class="btn btn-primary btn-sm">افزودن کارمند</button>
+                  <button type="button" id="mgr-export-all-btn" class="btn btn-sm">خروجی اکسل کل تیم</button>
+                </div>
+              </div>
+              <div id="mgr-team-container"></div>
+            </article>
+
+            <!-- Selected Employee Detail Card -->
+            <article id="mgr-detail-card" class="card" hidden>
+              <div class="manager-detail-header">
+                <div class="manager-emp-identity">
+                  <span id="mgr-detail-avatar" class="avatar">ع</span>
+                  <div>
+                    <h2 id="mgr-detail-name" style="margin: 0; font-size: 1.15rem">—</h2>
+                    <div id="mgr-detail-meta" class="card-subtitle">—</div>
+                  </div>
+                </div>
+                <div class="row-actions no-print" style="flex-wrap: wrap">
+                  <button type="button" id="mgr-detail-approve-all" class="btn btn-soft-success btn-sm">تأیید کل ماه</button>
+                  <button type="button" id="mgr-detail-add-entry" class="btn btn-primary btn-sm">ثبت تردد برای کارمند</button>
+                  <button type="button" id="mgr-detail-edit-user" class="btn btn-sm">تنظیم ساعت کاری</button>
+                  <button type="button" id="mgr-detail-export" class="btn btn-sm">خروجی اکسل</button>
+                  <button type="button" id="mgr-detail-close" class="btn btn-ghost btn-sm">بستن</button>
+                </div>
+              </div>
+
+              <div class="kpi-grid" style="margin-bottom: 1.1rem">
+                <div class="sim-pill">
+                  <small>کل ساعات کار ماه</small>
+                  <strong id="mgr-d-total" class="tabular-nums" style="font-size: 1.35rem">۰۰:۰۰</strong>
+                </div>
+                <div class="sim-pill">
+                  <small>ساعت عادی (موظفی)</small>
+                  <strong id="mgr-d-regular" class="tabular-nums text-success" style="font-size: 1.35rem">۰۰:۰۰</strong>
+                </div>
+                <div class="sim-pill">
+                  <small>اضافه‌کاری</small>
+                  <strong id="mgr-d-overtime" class="tabular-nums text-overtime" style="font-size: 1.35rem">۰۰:۰۰</strong>
+                </div>
+                <div class="sim-pill">
+                  <small id="mgr-d-rem-label">کسری / باقی‌مانده</small>
+                  <strong id="mgr-d-rem" class="tabular-nums" style="font-size: 1.35rem">۰۰:۰۰</strong>
+                </div>
+              </div>
+
+              <div id="mgr-detail-chart" class="chart-scroll" style="margin-bottom: 1.1rem"></div>
+              <div class="quick-entry-box no-print">
+                <label for="mgr-quick-entry-input" class="quick-entry-label">ثبت دستی سریع برای این کارمند (مثلاً «از 8 تا 10» یا «دیروز 9 تا 13:30»):</label>
+                <form id="mgr-quick-entry-form" class="quick-entry-form" novalidate>
+                  <input
+                    id="mgr-quick-entry-input"
+                    type="text"
+                    class="input quick-entry-input"
+                    placeholder="از 8 تا 10 یا 5 دی 9 تا 14..."
+                    autocomplete="off"
+                  />
+                  <select id="mgr-quick-entry-date" class="select quick-entry-date" aria-label="انتخاب روز شمسی مدیر"></select>
+                  <button type="submit" class="btn btn-primary btn-sm">ثبت بازه</button>
+                  <button type="button" class="btn btn-sm" id="mgr-open-backfill-btn">ثبت گروهی روزهای قبل</button>
+                </form>
+                <div id="mgr-quick-entry-preview" class="quick-entry-preview" aria-live="polite" hidden></div>
+              </div>
+              <div id="mgr-detail-table"></div>
+            </article>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <!-- ======================== Native Modal: Entry Add/Edit ======================== -->
+    <dialog id="entry-modal" class="modal" closedby="any" aria-labelledby="entry-modal-title">
+      <div class="modal-header">
+        <h1 id="entry-modal-title">ثبت دستی ورود و خروج</h1>
+        <button type="button" class="btn btn-icon btn-ghost btn-sm" data-close-dialog="entry-modal" aria-label="بستن">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+      <form id="entry-form">
+        <div class="modal-body">
+          <div id="entry-modal-error" class="alert alert-error" role="alert" hidden></div>
+          <div class="field" style="padding:0.7rem 0.85rem;background:var(--bg-subtle);border:1px solid var(--border);border-radius:var(--radius-sm)">
+            <label for="entry-quick-text">نوشتن سریع (اختیاری — مثل «از 8 تا 10»)</label>
+            <input id="entry-quick-text" type="text" class="input" placeholder="مثلاً: از 8 تا 10 یا دیروز 9:30 تا 14:15 دورکاری" autocomplete="off" />
+            <span id="entry-quick-status" class="field-hint">با تایپ بازه زمانی، فیلدهای تاریخ و ساعت پایین خودکار پر می‌شوند.</span>
+          </div>
+          <div class="form-grid">
+            <div class="field span-2">
+              <label for="entry-date">تاریخ (معادل شمسی نمایش داده می‌شود)</label>
+              <input id="entry-date" type="date" class="input ltr-input" required autofocus />
+              <span id="entry-date-jalali" class="field-hint">—</span>
+            </div>
+            <div class="field">
+              <label for="entry-checkin">ساعت ورود</label>
+              <input id="entry-checkin" type="time" class="input ltr-input tabular-nums" required />
+            </div>
+            <div class="field">
+              <label for="entry-checkout">ساعت خروج (خالی = در حال انجام)</label>
+              <input id="entry-checkout" type="time" class="input ltr-input tabular-nums" />
+            </div>
+            <div class="field span-2">
+              <label class="checkbox-row">
+                <input id="entry-next-day" type="checkbox" />
+                خروج در روز بعد ثبت شده است (شیفت شبانه)
+              </label>
+            </div>
+            <div class="field span-2">
+              <label for="entry-note">یادداشت کارمند</label>
+              <textarea id="entry-note" class="textarea" maxlength="200" placeholder="مثلاً دورکاری، مأموریت یا توضیح اضافه‌کاری"></textarea>
+            </div>
+            <div id="entry-manager-fields" class="field span-2" hidden>
+              <label for="entry-manager-note">یادداشت مدیر</label>
+              <input id="entry-manager-note" type="text" class="input" maxlength="200" placeholder="نظر یا توضیح مدیر" />
+              <label class="checkbox-row" style="margin-top: 0.45rem">
+                <input id="entry-approved" type="checkbox" />
+                این رکورد توسط مدیر تأیید شود
+              </label>
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn" data-close-dialog="entry-modal">انصراف</button>
+          <button type="submit" class="btn btn-primary">ذخیره تردد</button>
+        </div>
+      </form>
+    </dialog>
+
+    <!-- ======================== Native Modal: Manager User Create/Edit ======================== -->
+    <dialog id="employee-modal" class="modal modal-lg" closedby="any" aria-labelledby="employee-modal-title">
+      <div class="modal-header">
+        <h1 id="employee-modal-title">افزودن کارمند جدید</h1>
+        <button type="button" class="btn btn-icon btn-ghost btn-sm" data-close-dialog="employee-modal" aria-label="بستن">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+      <form id="employee-form">
+        <div class="modal-body">
+          <div id="employee-modal-error" class="alert alert-error" role="alert" hidden></div>
+          <div class="form-grid">
+            <div class="field">
+              <label for="emp-fullname">نام و نام خانوادگی</label>
+              <input id="emp-fullname" class="input" type="text" required autofocus />
+            </div>
+            <div class="field">
+              <label for="emp-username">نام کاربری (انگلیسی)</label>
+              <input id="emp-username" class="input ltr-input" type="text" required />
+            </div>
+            <div class="field">
+              <label for="emp-password">رمز عبور <small id="emp-password-hint">(حداقل ۶ کاراکتر)</small></label>
+              <input id="emp-password" class="input ltr-input" type="password" />
+            </div>
+            <div class="field">
+              <label for="emp-role">نقش</label>
+              <select id="emp-role" class="select">
+                <option value="employee">کارمند</option>
+                <option value="manager">مدیر</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="emp-dept">واحد / تیم</label>
+              <input id="emp-dept" class="input" type="text" />
+            </div>
+            <div class="field">
+              <label for="emp-title">سمت</label>
+              <input id="emp-title" class="input" type="text" />
+            </div>
+            <div class="field span-2">
+              <label for="emp-mode">روش محاسبه اضافه‌کاری</label>
+              <select id="emp-mode" class="select">
+                <option value="daily">روزانه (مثلاً ۴ ساعت در روز)</option>
+                <option value="monthly">ماهانه (سقف کل ساعات در ماه)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="emp-daily-hours">ساعت کار روزانه (ساعت)</label>
+              <input id="emp-daily-hours" class="input tabular-nums" type="number" min="0.5" max="24" step="0.5" value="4" />
+            </div>
+            <div class="field">
+              <label for="emp-monthly-hours">ساعت کار ماهانه (ساعت)</label>
+              <input id="emp-monthly-hours" class="input tabular-nums" type="number" min="1" max="744" step="0.5" value="88" />
+            </div>
+            <div class="field">
+              <label for="emp-rate">نرخ ساعتی (تومان)</label>
+              <input id="emp-rate" class="input tabular-nums" type="number" min="0" step="1000" value="0" />
+            </div>
+            <div class="field">
+              <label for="emp-mult">ضریب اضافه‌کاری</label>
+              <input id="emp-mult" class="input tabular-nums" type="number" min="1" max="5" step="0.05" value="1.4" />
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer" style="justify-content: space-between">
+          <button type="button" id="emp-delete-btn" class="btn btn-soft-danger" hidden>حذف کارمند</button>
+          <div style="display: flex; gap: 0.6rem; margin-inline-start: auto">
+            <button type="button" class="btn" data-close-dialog="employee-modal">انصراف</button>
+            <button type="submit" class="btn btn-primary">ذخیره</button>
+          </div>
+        </div>
+      </form>
+    </dialog>
+
+    <!-- ======================== Native Modal: Backfill Past Days ======================== -->
+    <dialog id="backfill-modal" class="modal modal-lg" closedby="any" aria-labelledby="backfill-modal-title">
+      <div class="modal-header">
+        <h1 id="backfill-modal-title">ثبت گروهی روزهای قبل ماه</h1>
+        <button type="button" class="btn btn-icon btn-ghost btn-sm" data-close-dialog="backfill-modal" aria-label="بستن">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+      <form id="backfill-form">
+        <div class="modal-body">
+          <div id="backfill-modal-error" class="alert alert-error" role="alert" hidden></div>
+          <p style="margin: 0; font-size: 0.86rem; color: var(--text-muted)">
+            چون وسط ماه هستید، می‌توانید ساعت هر روز گذشته را یکجا و ساده بنویسید (مثلاً <strong>8 تا 12</strong> یا <strong>9:30 تا 14:15 دورکاری</strong>) و در پایان همه را با یک کلیک ذخیره کنید.
+          </p>
+
+          <div class="backfill-toolbar">
+            <div style="display:flex;flex-wrap:wrap;align-items:center;gap:0.45rem;font-size:0.84rem">
+              <label for="backfill-fill-value" style="font-weight:600;color:var(--text-muted)">پر کردن روزهای خالی (بجز جمعه):</label>
+              <input id="backfill-fill-value" type="text" class="input" value="8 تا 12" style="inline-size: 132px; min-block-size: 34px" />
+              <button type="button" id="backfill-fill-empty-btn" class="btn btn-sm">اعمال روی خالی‌ها</button>
+            </div>
+            <button type="button" id="backfill-clear-btn" class="btn btn-ghost btn-sm">پاک کردن فیلدها</button>
+          </div>
+
+          <div id="backfill-list" class="backfill-list"></div>
+        </div>
+        <div class="modal-footer" style="justify-content: space-between">
+          <div id="backfill-summary" style="font-size: 0.86rem; font-weight: 600; color: var(--text-muted)">۰ روز آماده ثبت</div>
+          <div style="display: flex; gap: 0.55rem">
+            <button type="button" class="btn" data-close-dialog="backfill-modal">انصراف</button>
+            <button type="submit" id="backfill-submit-btn" class="btn btn-primary" disabled>ذخیره همه روزها</button>
+          </div>
+        </div>
+      </form>
+    </dialog>
+
+    <!-- ======================== Native Modal: Confirm Delete ======================== -->
+    <dialog id="confirm-modal" class="modal" aria-labelledby="confirm-modal-title" style="inline-size: min(420px, calc(100vw - 1.5rem))">
+      <div class="modal-header">
+        <h1 id="confirm-modal-title">تأیید حذف</h1>
+      </div>
+      <div class="modal-body">
+        <p id="confirm-modal-message" style="margin: 0; color: var(--text-muted)">آیا از حذف این مورد مطمئن هستید؟</p>
+      </div>
+      <form method="dialog" class="modal-footer">
+        <button type="submit" value="cancel" class="btn" autofocus>انصراف</button>
+        <button type="submit" value="confirm" class="btn btn-danger">حذف</button>
+      </form>
+    </dialog>
+
+    <!-- Toast Region -->
+    <div id="toast-region" class="toast-region" aria-live="polite" aria-atomic="true"></div>
+
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>

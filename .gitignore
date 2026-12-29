@@ -1,0 +1,16 @@
+# Runtime database & local state
+data/
+*.db
+*.db-shm
+*.db-wal
+
+# Dependencies & logs
+node_modules/
+npm-debug.log*
+*.log
+
+# Environment / OS
+.env
+.env.local
+.DS_Store
+Thumbs.db
