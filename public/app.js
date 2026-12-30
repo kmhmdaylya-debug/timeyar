@@ -254,12 +254,116 @@ function setupTabGroup(tabButtons, onSelect) {
 }
 
 // ================== Auth Flow ==================
+const SLUG_RE = /^[a-z][a-z0-9-]{1,28}[a-z0-9]$/;
+const LOCAL_RE = /^[a-z][a-z0-9_-]{1,29}$/;
+
+function usernamePreviewText(localRaw, slugRaw) {
+  const slug = String(slugRaw || '').trim().toLowerCase();
+  let local = String(localRaw || '').trim().toLowerCase();
+  if (slug && local.endsWith(`.${slug}`)) local = local.slice(0, -(slug.length + 1));
+  if (!local && !slug) return 'نام کاربری نهایی: —';
+  if (!LOCAL_RE.test(local)) return 'نام کاربری نهایی: بخش اول باید انگلیسی و بدون نقطه باشد (مثل ali)';
+  if (!SLUG_RE.test(slug)) return 'نام کاربری نهایی: شناسهٔ شرکت معتبر نیست (مثل telegram)';
+  return `نام کاربری نهایی: ${local}.${slug}`;
+}
+
+function setUsernamePreview(el, localRaw, slugRaw) {
+  if (!el) return;
+  const text = usernamePreviewText(localRaw, slugRaw);
+  const match = text.match(/: ([a-z0-9_-]+\.[a-z0-9-]+)$/);
+  el.innerHTML = match
+    ? `نام کاربری نهایی: <bdi>${escapeHtml(match[1])}</bdi>`
+    : escapeHtml(text);
+}
+
+function switchAuthTab(tabName) {
+  for (const btn of $$('[data-auth-tab]')) {
+    btn.setAttribute('aria-selected', String(btn.dataset.authTab === tabName));
+  }
+  $('#auth-panel-login').hidden = tabName !== 'login';
+  $('#auth-panel-company').hidden = tabName !== 'company';
+  $('#auth-login-title').textContent =
+    tabName === 'company' ? 'ساخت پنل شرکت' : 'ورود به حساب';
+  showInlineError($('#auth-error'), '');
+}
+
 function initAuthUI() {
+  setupTabGroup($$('[data-auth-tab]'), (btn) => switchAuthTab(btn.dataset.authTab));
+
   $('#login-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     await handleLogin($('#login-username').value.trim(), $('#login-password').value);
   });
 
+  const updateRegPreview = () =>
+    setUsernamePreview(
+      $('#reg-username-preview'),
+      $('#reg-manager-username').value,
+      $('#reg-company-slug').value
+    );
+  $('#reg-manager-username').addEventListener('input', updateRegPreview);
+  $('#reg-company-slug').addEventListener('input', updateRegPreview);
+
+  $('#company-register-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    showInlineError($('#auth-error'), '');
+    const password = $('#reg-password').value;
+    if (password !== $('#reg-password-confirm').value) {
+      showInlineError($('#auth-error'), 'رمز عبور و تکرار آن یکسان نیستند.');
+      return;
+    }
+    try {
+      const res = await api('/api/auth/register-company', {
+        method: 'POST',
+        body: {
+          company_name: $('#reg-company-name').value.trim(),
+          company_slug: $('#reg-company-slug').value.trim().toLowerCase(),
+          full_name: $('#reg-manager-name').value.trim(),
+          username: $('#reg-manager-username').value.trim().toLowerCase(),
+          password,
+          password_confirm: $('#reg-password-confirm').value,
+        },
+      });
+      showToast(
+        `پنل شرکت «${res.company.name}» ساخته شد؛ نام کاربری شما ${res.user.username} است.`,
+        'success'
+      );
+      await bootstrapAuthenticated();
+    } catch (err) {
+      showInlineError($('#auth-error'), err.message);
+    }
+  });
+
+  $('#change-password-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    showInlineError($('#change-password-error'), '');
+    const newPassword = $('#change-new-password').value;
+    if (newPassword !== $('#change-password-confirm').value) {
+      showInlineError($('#change-password-error'), 'رمز عبور جدید و تکرار آن یکسان نیستند.');
+      return;
+    }
+    try {
+      await api('/api/auth/change-password', {
+        method: 'POST',
+        body: {
+          current_password: $('#change-current-password').value,
+          new_password: newPassword,
+          password_confirm: $('#change-password-confirm').value,
+        },
+      });
+      $('#change-password-modal').close();
+      showToast('رمز عبور شما تغییر کرد.', 'success');
+      await bootstrapAuthenticated();
+    } catch (err) {
+      showInlineError($('#change-password-error'), err.message);
+    }
+  });
+  $('#change-password-logout-btn').addEventListener('click', async () => {
+    $('#change-password-modal').close();
+    await handleLogout();
+  });
+  // The forced-change dialog cannot be dismissed with Esc.
+  $('#change-password-modal').addEventListener('cancel', (e) => e.preventDefault());
 }
 
 async function handleLogin(username, password) {
@@ -446,6 +550,14 @@ async function bootstrapAuthenticated() {
     state.currentMonthKey = me.current_month.monthKey;
     if (!state.selectedMonthKey) state.selectedMonthKey = me.current_month.monthKey;
 
+    if (state.user.must_change_password) {
+      $('#auth-screen').hidden = true;
+      $('#app-shell').hidden = true;
+      const modal = $('#change-password-modal');
+      if (!modal.open) modal.showModal();
+      return;
+    }
+
     $('#auth-screen').hidden = true;
     $('#app-shell').hidden = false;
 
@@ -478,6 +590,9 @@ function updateHeaderUser() {
   avatar.classList.toggle('avatar-manager', u.role === 'manager');
   $('#header-user-name').textContent = u.full_name;
   $('#header-user-role').textContent = u.role === 'manager' ? 'مدیر' : u.job_title || u.department || 'کارمند';
+  $('#header-company-name').textContent = u.company?.name
+    ? `${u.company.name} • ثبت تردد و اضافه‌کاری`
+    : 'ثبت تردد و اضافه‌کاری';
 }
 
 // ================== Employee Dashboard ==================
@@ -1179,8 +1294,11 @@ function populatePolicyForm() {
 function populateManagerProfile() {
   const u = state.user;
   if (!u || u.role !== 'manager') return;
+  $('#manager-company-name').value = u.company?.name || '';
+  $('#manager-company-slug').value = u.company?.slug || '';
   $('#manager-name').value = u.full_name || '';
-  $('#manager-username').value = u.username || '';
+  $('#manager-username').value = u.username_local || u.username || '';
+  setUsernamePreview($('#manager-username-preview'), $('#manager-username').value, u.company?.slug);
   $('#manager-department').value = u.department || '';
   $('#manager-jobtitle').value = u.job_title || '';
   $('#manager-current-password').value = '';
@@ -1193,6 +1311,7 @@ function initManagerUI() {
     e.preventDefault();
     try {
       const res = await api('/api/settings/manager-profile', { method: 'PATCH', body: {
+        company_name: $('#manager-company-name').value.trim(),
         full_name: $('#manager-name').value.trim(), username: $('#manager-username').value.trim(),
         department: $('#manager-department').value.trim(), job_title: $('#manager-jobtitle').value.trim(),
         current_password: $('#manager-current-password').value, new_password: $('#manager-new-password').value,
@@ -1203,6 +1322,13 @@ function initManagerUI() {
       showToast('مشخصات مدیر ذخیره شد.', 'success');
     } catch (err) { showToast(err.message, 'error'); }
   });
+  $('#manager-username').addEventListener('input', () =>
+    setUsernamePreview(
+      $('#manager-username-preview'),
+      $('#manager-username').value,
+      state.user?.company?.slug
+    )
+  );
   $('#mgr-search').addEventListener('input', (e) => {
     state.managerSearch = e.target.value.trim().toLowerCase();
     renderManagerTeamTable();
@@ -1337,7 +1463,9 @@ function renderManagerTeamTable() {
           ? `روزانه (${formatHHMM(policy.daily_target_minutes)})`
           : `ماهانه (${formatHHMM(policy.monthly_target_minutes)})`;
 
-      const statusBadge = present
+      const statusBadge = !u.is_active
+        ? `<span class="badge badge-danger">غیرفعال</span>`
+        : present
         ? `<span class="badge badge-success"><span class="badge-dot pulse-dot"></span>حاضر از ${toFa(active?.check_in || '')}</span>`
         : item.today && item.today.entries_count > 0
           ? `<span class="badge badge-neutral">خارج شده (${formatHHMM(item.today.total_minutes)})</span>`
@@ -1345,13 +1473,13 @@ function renderManagerTeamTable() {
 
       const pendingCount = totals.entries_count - totals.approved_entries_count;
       return `
-        <tr>
+        <tr class="${u.is_active ? '' : 'is-inactive-user'}">
           <th>
             <div style="display:flex;align-items:center;gap:0.65rem">
               <span class="avatar ${u.role === 'manager' ? 'avatar-manager' : ''}" style="inline-size:34px;block-size:34px;font-size:0.84rem">${escapeHtml((u.full_name || '؟').charAt(0))}</span>
               <div class="date-cell-inner">
-                <span>${escapeHtml(u.full_name)} ${u.role === 'manager' ? '<span class="badge badge-primary" style="font-size:0.68rem;padding:0.06rem 0.4rem">مدیر</span>' : ''}</span>
-                <small>${escapeHtml(u.department || u.job_title || u.username)}</small>
+                <span>${escapeHtml(u.full_name)} ${u.role === 'manager' ? '<span class="badge badge-primary" style="font-size:0.68rem;padding:0.06rem 0.4rem">مدیر</span>' : ''} ${u.is_active ? '' : '<span class="badge badge-danger" style="font-size:0.68rem;padding:0.06rem 0.4rem">غیرفعال</span>'}</span>
+                <small><bdi dir="ltr">${escapeHtml(u.username)}</bdi>${u.department || u.job_title ? ` • ${escapeHtml(u.department || u.job_title)}` : ''}</small>
               </div>
             </div>
           </th>
@@ -1379,6 +1507,7 @@ function renderManagerTeamTable() {
             <div class="row-actions">
               <button type="button" class="btn btn-sm btn-primary" data-view-emp="${u.id}">مشاهده گزارش</button>
               <button type="button" class="btn btn-sm btn-ghost" data-edit-emp="${u.id}" title="ویرایش سیاست کاری">ویرایش</button>
+              ${u.id === state.user.id ? '' : `<button type="button" class="btn btn-sm btn-ghost" data-toggle-active="${u.id}" data-next-active="${u.is_active ? '0' : '1'}">${u.is_active ? 'غیرفعال‌کردن' : 'فعال‌کردن'}</button>`}
             </div>
           </td>
         </tr>
@@ -1414,6 +1543,30 @@ function renderManagerTeamTable() {
       const id = Number(btn.dataset.editEmp);
       const item = data.employees.find((e) => e.user.id === id);
       if (item) openEmployeeModal(item.user);
+    });
+  }
+  for (const btn of $$('#mgr-team-container [data-toggle-active]')) {
+    btn.addEventListener('click', async () => {
+      const id = Number(btn.dataset.toggleActive);
+      const nextActive = btn.dataset.nextActive === '1';
+      const item = data.employees.find((e) => e.user.id === id);
+      if (!nextActive) {
+        const ok = await askConfirm(
+          'غیرفعال‌کردن کارمند',
+          `«${item?.user.full_name || ''}» دیگر نمی‌تواند وارد شود؛ سوابق ترددش حفظ می‌شود. ادامه می‌دهید؟`
+        );
+        if (!ok) return;
+      }
+      try {
+        await api(`/api/manager/users/${id}/active`, {
+          method: 'POST',
+          body: { is_active: nextActive },
+        });
+        showToast(nextActive ? 'حساب کارمند فعال شد.' : 'حساب کارمند غیرفعال شد.', 'success');
+        await loadManagerOverview();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
     });
   }
 }
@@ -1796,12 +1949,19 @@ function initHolidaysModal() {
         const title = $('#cal-holiday-title').value.trim() || 'تعطیلی سازمانی';
         await api('/api/holidays', {
           method: 'POST',
-          body: { work_date: d.work_date, title },
+          body: { work_date: d.work_date, title, is_holiday: true },
         });
-        showToast(`${d.short_label} به‌عنوان تعطیل ثبت شد.`, 'success');
-      } else {
+        showToast(`${d.short_label} به‌عنوان تعطیل شرکت شما ثبت شد.`, 'success');
+      } else if (d.holiday_source === 'custom') {
         await api(`/api/holidays/${d.work_date}`, { method: 'DELETE' });
-        showToast(`${d.short_label} به‌عنوان روز کاری تنظیم شد.`, 'success');
+        showToast(`تعطیلی سازمانی ${d.short_label} حذف شد.`, 'success');
+      } else {
+        // Official holiday -> working day for this company only.
+        await api('/api/holidays', {
+          method: 'POST',
+          body: { work_date: d.work_date, is_holiday: false },
+        });
+        showToast(`${d.short_label} برای شرکت شما روز کاری تنظیم شد.`, 'success');
       }
       await openHolidaysModal(calState.monthKey, d.work_date);
       await loadManagerOverview();
@@ -1976,9 +2136,9 @@ function renderHolidaysList(holidays) {
           </div>
           <div style="font-size: 0.88rem; font-weight: 500">${escapeHtml(h.title)}</div>
           <span class="badge ${h.source === 'custom' ? 'badge-overtime' : 'badge-danger'}">${srcLabel}</span>
-          <button type="button" class="btn btn-icon btn-ghost btn-sm" data-del-holiday="${h.work_date}" aria-label="حذف تعطیلی" title="حذف">
+          ${h.source === 'custom' ? `<button type="button" class="btn btn-icon btn-ghost btn-sm" data-del-holiday="${h.work_date}" aria-label="حذف تعطیلی سازمانی" title="حذف تعطیلی سازمانی">
             <svg class="icon icon-sm text-danger" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path></svg>
-          </button>
+          </button>` : '<span></span>'}
         </div>
       `;
     })
@@ -2002,6 +2162,36 @@ function renderHolidaysList(holidays) {
 
 // ================== Employee Modal (Manager) ==================
 function initEmployeeModal() {
+  $('#emp-username').addEventListener('input', () =>
+    setUsernamePreview(
+      $('#emp-username-preview'),
+      $('#emp-username').value,
+      state.user?.company?.slug
+    )
+  );
+  $('#emp-active-btn').addEventListener('click', async () => {
+    const editing = state.editingEmployee;
+    if (!editing) return;
+    const nextActive = !editing.is_active;
+    if (!nextActive) {
+      const ok = await askConfirm(
+        'غیرفعال‌کردن کارمند',
+        `«${editing.full_name}» دیگر نمی‌تواند وارد شود؛ سوابق ترددش حفظ می‌شود. ادامه می‌دهید؟`
+      );
+      if (!ok) return;
+    }
+    try {
+      await api(`/api/manager/users/${editing.id}/active`, {
+        method: 'POST',
+        body: { is_active: nextActive },
+      });
+      $('#employee-modal').close();
+      showToast(nextActive ? 'حساب کارمند فعال شد.' : 'حساب کارمند غیرفعال شد.', 'success');
+      await loadManagerOverview();
+    } catch (err) {
+      showInlineError($('#employee-modal-error'), err.message);
+    }
+  });
   $('#employee-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const errEl = $('#employee-modal-error');
@@ -2030,8 +2220,11 @@ function initEmployeeModal() {
         await api(`/api/manager/users/${editing.id}`, { method: 'PATCH', body: payload });
         showToast('اطلاعات و تنظیمات کارمند ذخیره شد.', 'success');
       } else {
-        await api('/api/manager/users', { method: 'POST', body: payload });
-        showToast('کارمند جدید با موفقیت اضافه شد.', 'success');
+        const res = await api('/api/manager/users', { method: 'POST', body: payload });
+        showToast(
+          `کارمند با نام کاربری ${res.user.username} اضافه شد؛ رمز موقت را به او بدهید تا در اولین ورود عوضش کند.`,
+          'success'
+        );
       }
       $('#employee-modal').close();
       await loadManagerOverview();
@@ -2074,11 +2267,18 @@ function openEmployeeModal(user = null) {
   showInlineError($('#employee-modal-error'), '');
   $('#employee-modal-title').textContent = user ? `ویرایش: ${user.full_name}` : 'افزودن کارمند جدید';
   $('#emp-fullname').value = user?.full_name || '';
-  $('#emp-username').value = user?.username || '';
+  $('#emp-username').value = user?.username_local || '';
   $('#emp-username').disabled = Boolean(user);
+  setUsernamePreview(
+    $('#emp-username-preview'),
+    $('#emp-username').value,
+    state.user?.company?.slug
+  );
   $('#emp-password').value = '';
   $('#emp-password').required = !user;
-  $('#emp-password-hint').textContent = user ? '(اختیاری — برای تغییر رمز پر کنید)' : '(حداقل ۶ کاراکتر)';
+  $('#emp-password-hint').textContent = user
+    ? '(اختیاری — رمز موقت جدید؛ کارمند در ورود بعدی عوضش می‌کند)'
+    : '(حداقل ۶ کاراکتر — کارمند در اولین ورود عوضش می‌کند)';
   $('#emp-role').value = user?.role || 'employee';
   $('#emp-dept').value = user?.department || '';
   $('#emp-title').value = user?.job_title || '';
@@ -2088,6 +2288,9 @@ function openEmployeeModal(user = null) {
   $('#emp-rate').value = user?.hourly_rate || 0;
   $('#emp-mult').value = user?.overtime_multiplier || 1.4;
   $('#emp-delete-btn').hidden = !user || user.id === state.user.id;
+  const activeBtn = $('#emp-active-btn');
+  activeBtn.hidden = !user || user.id === state.user.id;
+  activeBtn.textContent = user?.is_active ? 'غیرفعال‌کردن کارمند' : 'فعال‌کردن کارمند';
   $('#employee-modal').showModal();
 }
 

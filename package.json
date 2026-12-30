@@ -2,10 +2,11 @@
   "name": "timeyar",
   "version": "1.0.0",
   "private": true,
-  "description": "Persian RTL attendance & overtime tracking web app with Jalali calendar, daily/monthly overtime modes, quick text entry, past-days backfill, and manager dashboard.",
+  "description": "Persian RTL multi-company attendance & overtime tracking web app with Jalali calendar, daily/monthly overtime modes, quick text entry, past-days backfill, and per-company manager dashboards.",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "test": "node --test tests/*.test.js"
   },
   "engines": {
     "node": ">=22.5.0"

@@ -2045,3 +2045,28 @@ dialog.modal[open] {
     overflow: visible !important;
   }
 }
+
+/* =================== Multi-company =================== */
+.auth-tabs {
+  margin-block-end: 0.25rem;
+}
+
+.username-preview {
+  direction: rtl;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.username-preview bdi {
+  direction: ltr;
+  unicode-bidi: isolate;
+  color: var(--primary);
+}
+
+tr.is-inactive-user {
+  opacity: 0.55;
+}
+
+#change-password-modal::backdrop {
+  background: rgb(15 23 42 / 0.55);
+}

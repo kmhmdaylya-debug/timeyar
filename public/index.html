@@ -14,7 +14,7 @@
       href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700;800&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="/styles.css?v=2" />
+    <link rel="stylesheet" href="/styles.css?v=3" />
   </head>
   <body>
     <!-- ======================== Auth Screen ======================== -->
@@ -66,32 +66,68 @@
           </ul>
         </section>
 
-        <section class="auth-form-side" aria-label="ورود به حساب">
+        <section class="auth-form-side" aria-label="ورود یا ساخت پنل شرکت">
           <h2 id="auth-login-title">ورود به حساب</h2>
+
+          <div class="tablist auth-tabs" role="tablist" aria-label="ورود یا ساخت پنل شرکت">
+            <button type="button" role="tab" id="auth-tab-login" aria-selected="true" data-auth-tab="login">ورود</button>
+            <button type="button" role="tab" id="auth-tab-company" aria-selected="false" data-auth-tab="company">ساخت پنل شرکت</button>
+          </div>
 
           <div id="auth-error" class="alert alert-error" role="alert" hidden></div>
 
           <!-- Login panel -->
-          <div id="auth-panel-login" aria-labelledby="auth-login-title">
+          <div id="auth-panel-login" role="tabpanel" aria-labelledby="auth-tab-login">
             <form id="login-form" novalidate>
               <div class="field">
                 <label for="login-username">نام کاربری</label>
-                <input id="login-username" name="username" class="input ltr-input" type="text" autocomplete="username" placeholder="نام کاربری خود را وارد کنید" required />
+                <input id="login-username" name="username" class="input ltr-input" type="text" autocomplete="username" placeholder="مثلاً ali.telegram" required />
+                <span class="field-hint">نام کاربری شما با شناسهٔ شرکتتان تمام می‌شود؛ مثل <span dir="ltr">ali.telegram</span></span>
               </div>
               <div class="field">
                 <label for="login-password">رمز عبور</label>
                 <input id="login-password" name="password" class="input ltr-input" type="password" autocomplete="current-password" placeholder="••••••" required />
               </div>
               <button type="submit" class="btn btn-primary" style="margin-top: 0.35rem">
-                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"></path>
-                  <polyline points="10 17 15 12 10 7"></polyline>
-                  <line x1="15" y1="12" x2="3" y2="12"></line>
-                </svg>
                 ورود به تایم‌یار
               </button>
             </form>
+          </div>
 
+          <!-- Register company panel -->
+          <div id="auth-panel-company" role="tabpanel" aria-labelledby="auth-tab-company" hidden>
+            <form id="company-register-form" novalidate>
+              <div class="field">
+                <label for="reg-company-name">نام شرکت</label>
+                <input id="reg-company-name" class="input" type="text" placeholder="مثلاً تلگرام" maxlength="80" required />
+              </div>
+              <div class="field">
+                <label for="reg-company-slug">شناسهٔ شرکت (انگلیسی)</label>
+                <input id="reg-company-slug" class="input ltr-input" type="text" placeholder="telegram" autocomplete="off" required />
+                <span class="field-hint">۳ تا ۳۰ حرف کوچک انگلیسی، عدد و خط تیره؛ بعداً قابل تغییر نیست و پسوند نام کاربری همهٔ کارمندان می‌شود.</span>
+              </div>
+              <div class="field">
+                <label for="reg-manager-name">نام و نام خانوادگی مدیر</label>
+                <input id="reg-manager-name" class="input" type="text" placeholder="مثلاً سارا رضایی" maxlength="80" required />
+              </div>
+              <div class="field">
+                <label for="reg-manager-username">نام کاربری مدیر</label>
+                <input id="reg-manager-username" class="input ltr-input" type="text" placeholder="sara" autocomplete="username" required />
+                <span id="reg-username-preview" class="field-hint username-preview" aria-live="polite">نام کاربری نهایی: —</span>
+              </div>
+              <div class="field">
+                <label for="reg-password">رمز عبور</label>
+                <input id="reg-password" class="input ltr-input" type="password" autocomplete="new-password" minlength="6" placeholder="حداقل ۶ کاراکتر" required />
+              </div>
+              <div class="field">
+                <label for="reg-password-confirm">تکرار رمز عبور</label>
+                <input id="reg-password-confirm" class="input ltr-input" type="password" autocomplete="new-password" minlength="6" required />
+              </div>
+              <button type="submit" class="btn btn-primary" style="margin-top: 0.35rem">
+                ساخت پنل شرکت
+              </button>
+              <span class="field-hint">بعد از ساخت شرکت، از پنل مدیریت برای کارمندانتان حساب ورود و خروج می‌سازید.</span>
+            </form>
           </div>
         </section>
       </div>
@@ -110,7 +146,7 @@
             </span>
             <div class="header-brand-text">
               <strong>تایم‌یار</strong>
-              <small>ثبت تردد و اضافه‌کاری</small>
+              <small id="header-company-name">ثبت تردد و اضافه‌کاری</small>
             </div>
           </div>
 
@@ -564,8 +600,10 @@
             <article class="card">
               <div class="card-header"><div><h2 class="card-title">مشخصات مدیر</h2><p class="card-subtitle">ویرایش اطلاعات حساب و رمز ورود</p></div></div>
               <form id="manager-profile-form" class="form-grid">
+                <div class="field"><label for="manager-company-name">نام شرکت</label><input id="manager-company-name" class="input" required maxlength="80" /></div>
+                <div class="field"><label for="manager-company-slug">شناسهٔ شرکت (قابل تغییر نیست)</label><input id="manager-company-slug" class="input ltr-input" readonly /></div>
                 <div class="field"><label for="manager-name">نام و نام خانوادگی</label><input id="manager-name" class="input" required maxlength="80" /></div>
-                <div class="field"><label for="manager-username">نام کاربری</label><input id="manager-username" class="input ltr-input" required autocomplete="username" /></div>
+                <div class="field"><label for="manager-username">نام کاربری (بدون پسوند شرکت)</label><input id="manager-username" class="input ltr-input" required autocomplete="username" /><span id="manager-username-preview" class="field-hint username-preview" aria-live="polite">نام کاربری نهایی: —</span></div>
                 <div class="field"><label for="manager-department">واحد / تیم</label><input id="manager-department" class="input" maxlength="60" /></div>
                 <div class="field"><label for="manager-jobtitle">سمت شغلی</label><input id="manager-jobtitle" class="input" maxlength="60" /></div>
                 <div class="field"><label for="manager-current-password">رمز عبور فعلی (برای تغییر نام کاربری یا رمز)</label><input id="manager-current-password" class="input ltr-input" type="password" autocomplete="current-password" /></div>
@@ -789,11 +827,12 @@
               <input id="emp-fullname" class="input" type="text" required autofocus />
             </div>
             <div class="field">
-              <label for="emp-username">نام کاربری (انگلیسی)</label>
-              <input id="emp-username" class="input ltr-input" type="text" required />
+              <label for="emp-username">نام کاربری (انگلیسی، بدون پسوند شرکت)</label>
+              <input id="emp-username" class="input ltr-input" type="text" placeholder="ali" required />
+              <span id="emp-username-preview" class="field-hint username-preview" aria-live="polite">نام کاربری نهایی: —</span>
             </div>
             <div class="field">
-              <label for="emp-password">رمز عبور <small id="emp-password-hint">(حداقل ۶ کاراکتر)</small></label>
+              <label for="emp-password">رمز عبور موقت <small id="emp-password-hint">(حداقل ۶ کاراکتر — کارمند در اولین ورود عوضش می‌کند)</small></label>
               <input id="emp-password" class="input ltr-input" type="password" />
             </div>
             <div class="field">
@@ -837,7 +876,10 @@
           </div>
         </div>
         <div class="modal-footer" style="justify-content: space-between">
-          <button type="button" id="emp-delete-btn" class="btn btn-soft-danger" hidden>حذف کارمند</button>
+          <div style="display: flex; gap: 0.6rem; flex-wrap: wrap">
+            <button type="button" id="emp-active-btn" class="btn" hidden>غیرفعال‌کردن کارمند</button>
+            <button type="button" id="emp-delete-btn" class="btn btn-soft-danger" hidden>حذف کارمند</button>
+          </div>
           <div style="display: flex; gap: 0.6rem; margin-inline-start: auto">
             <button type="button" class="btn" data-close-dialog="employee-modal">انصراف</button>
             <button type="submit" class="btn btn-primary">ذخیره</button>
@@ -959,6 +1001,37 @@
       </div>
     </dialog>
 
+    <!-- ======================== Native Modal: Forced Password Change ======================== -->
+    <dialog id="change-password-modal" class="modal" aria-labelledby="change-password-title">
+      <div class="modal-header">
+        <h1 id="change-password-title">تغییر رمز عبور موقت</h1>
+      </div>
+      <form id="change-password-form">
+        <div class="modal-body">
+          <p style="margin: 0; color: var(--text-muted)">
+            برای ادامه، رمز عبور موقتی که مدیر برایتان ساخته را به یک رمز شخصی تغییر دهید.
+          </p>
+          <div id="change-password-error" class="alert alert-error" role="alert" hidden></div>
+          <div class="field">
+            <label for="change-current-password">رمز عبور موقت فعلی</label>
+            <input id="change-current-password" class="input ltr-input" type="password" autocomplete="current-password" required />
+          </div>
+          <div class="field">
+            <label for="change-new-password">رمز عبور جدید</label>
+            <input id="change-new-password" class="input ltr-input" type="password" autocomplete="new-password" minlength="6" placeholder="حداقل ۶ کاراکتر" required />
+          </div>
+          <div class="field">
+            <label for="change-password-confirm">تکرار رمز عبور جدید</label>
+            <input id="change-password-confirm" class="input ltr-input" type="password" autocomplete="new-password" minlength="6" required />
+          </div>
+        </div>
+        <div class="modal-footer" style="justify-content: space-between">
+          <button type="button" id="change-password-logout-btn" class="btn btn-ghost">خروج از حساب</button>
+          <button type="submit" class="btn btn-primary">ذخیره رمز جدید</button>
+        </div>
+      </form>
+    </dialog>
+
     <!-- ======================== Native Modal: Confirm Delete ======================== -->
     <dialog id="confirm-modal" class="modal" aria-labelledby="confirm-modal-title" style="inline-size: min(420px, calc(100vw - 1.5rem))">
       <div class="modal-header">
@@ -976,6 +1049,6 @@
     <!-- Toast Region -->
     <div id="toast-region" class="toast-region" aria-live="polite" aria-atomic="true"></div>
 
-    <script type="module" src="/app.js?v=2"></script>
+    <script type="module" src="/app.js?v=3"></script>
   </body>
 </html>

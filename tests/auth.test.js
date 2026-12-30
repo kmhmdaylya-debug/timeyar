@@ -38,7 +38,7 @@ test('cleanup backs up existing accounts, preserves manager data and runs only o
   `);
   run(dir, "require('./lib/db').getDb().close()");
   let db = new DatabaseSync(path.join(dir, 'data/timeyar.db'));
-  assert.deepEqual(db.prepare('SELECT username FROM users').all().map(r => r.username), ['manager']);
+  assert.deepEqual(db.prepare('SELECT username FROM users').all().map(r => r.username), ['manager.timeyar']);
   assert.equal(db.prepare('SELECT password_hash FROM users').get().password_hash, 'existing-manager-password');
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM sessions').get().n, 1);
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM attendance_logs').get().n, 1);
@@ -57,10 +57,8 @@ test('cleanup backs up existing accounts, preserves manager data and runs only o
   db.close();
 });
 
-test('fresh install only has manager; login works and public registration is blocked', async (t) => {
+test('fresh install only has seed manager in default company; legacy login works, individual registration blocked', async (t) => {
   const dir = fixture(t, false);
-  const serverFile = path.join(dir, 'server.js');
-  fs.writeFileSync(serverFile, fs.readFileSync(serverFile, 'utf8').replace('${HOST}:${PORT}', '${HOST}:${server.address().port}'));
   const server = spawn(process.execPath, ['server.js'], { cwd: dir, env: { ...process.env, HOST: '127.0.0.1', PORT: '0' }, stdio: ['ignore', 'pipe', 'pipe'] });
   t.after(async () => {
     if (server.exitCode === null && server.signalCode === null) {
@@ -79,19 +77,27 @@ test('fresh install only has manager; login works and public registration is blo
   });
   const base = output.match(/http:\/\/[^\s]+/)[0];
   const page = await (await fetch(base)).text();
-  assert.doesNotMatch(page, /data-demo-user|register-form|auth-tab-register/);
+  assert.doesNotMatch(page, /data-demo-user/);
+  assert.match(page, /ساخت پنل شرکت/);
+  assert.match(page, /company-register-form/);
   const post = (url, body, cookie) => fetch(base + url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(cookie ? { Cookie: cookie } : {}) }, body: JSON.stringify(body) });
   const denied = await post('/api/auth/register', { username: 'testuser', full_name: 'Test User', password: '123456', role: 'manager' });
   assert.equal(denied.status, 403);
   const login = await post('/api/auth/login', { username: 'manager', password: 'admin1234' });
   assert.equal(login.status, 200);
-  assert.equal((await login.json()).user.role, 'manager');
+  const loginBody = await login.json();
+  assert.equal(loginBody.user.role, 'manager');
+  assert.equal(loginBody.user.username, 'manager.timeyar');
+  assert.equal(loginBody.company.slug, 'timeyar');
   assert.equal((await post('/api/auth/login', { username: 'ali', password: '123456' })).status, 401);
   const db = new DatabaseSync(path.join(dir, 'data/timeyar.db'));
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM users').get().n, 1);
   db.close();
   const created = await post('/api/manager/users', { username: 'employee', full_name: 'New Employee', password: '123456' }, login.headers.get('set-cookie').split(';')[0]);
   assert.equal(created.status, 201);
+  const createdBody = await created.json();
+  assert.equal(createdBody.user.username, 'employee.timeyar');
+  assert.equal(createdBody.user.must_change_password, true);
   const cookie = login.headers.get('set-cookie').split(';')[0];
   const patch = body => fetch(base + '/api/settings/manager-profile', { method: 'PATCH', headers: { 'Content-Type': 'application/json', Cookie: cookie }, body: JSON.stringify(body) });
   const profile = { username: 'newmanager', full_name: 'Updated Manager', department: 'Team', job_title: 'Lead', new_password: 'newpass123' };
@@ -99,8 +105,9 @@ test('fresh install only has manager; login works and public registration is blo
   assert.equal((await patch({ ...profile, current_password: 'admin1234', username: 'employee' })).status, 409);
   const updated = await patch({ ...profile, current_password: 'admin1234' });
   assert.equal(updated.status, 200);
-  assert.equal((await updated.json()).user.username, 'newmanager');
+  assert.equal((await updated.json()).user.username, 'newmanager.timeyar');
   assert.equal((await post('/api/auth/login', { username: 'manager', password: 'admin1234' })).status, 401);
-  assert.equal((await post('/api/auth/login', { username: 'newmanager', password: 'newpass123' })).status, 200);
+  assert.equal((await post('/api/auth/login', { username: 'newmanager', password: 'newpass123' })).status, 401);
+  assert.equal((await post('/api/auth/login', { username: 'newmanager.timeyar', password: 'newpass123' })).status, 200);
 
 });

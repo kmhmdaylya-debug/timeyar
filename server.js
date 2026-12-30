@@ -8,12 +8,16 @@ const { URL } = require('node:url');
 const {
   getDb,
   sanitizeUser,
+  sanitizeCompany,
+  getUserRowById,
+  USER_WITH_COMPANY_SELECT,
   createSession,
   getUserBySession,
   deleteSession,
   getLogsForUserRange,
   getOpenLogForUser,
 } = require('./lib/db');
+const { validateSlug, parseLocalUsername, fullUsername } = require('./lib/companies');
 const {
   SESSION_COOKIE,
   hashPassword,
@@ -33,6 +37,7 @@ const { parseHHMM, formatMinutesHHMM, buildMonthSummary } = require('./lib/calc'
 const {
   ensureHolidaysSeeded,
   getHolidayMapForRange,
+  listHolidays,
   syncMonthHolidaysFromApi,
 } = require('./lib/holidays');
 
@@ -69,8 +74,8 @@ function sendJson(res, statusCode, payload, extraHeaders = {}) {
   res.end(body);
 }
 
-function sendError(res, statusCode, message) {
-  sendJson(res, statusCode, { ok: false, error: message });
+function sendError(res, statusCode, message, extra = {}) {
+  sendJson(res, statusCode, { ok: false, error: message, ...extra });
 }
 
 function readJsonBody(req) {
@@ -110,13 +115,51 @@ function getAuthenticatedUser(req) {
   return user ? { user, token } : null;
 }
 
-function requireAuth(req, res) {
+function requireAuth(req, res, { allowMustChangePassword = false } = {}) {
   const auth = getAuthenticatedUser(req);
   if (!auth) {
     sendError(res, 401, 'لطفاً ابتدا وارد حساب کاربری خود شوید.');
     return null;
   }
+  // Temporary-password users may only see themselves, log out, and change
+  // their password; every other API is blocked server-side.
+  if (auth.user.must_change_password && !allowMustChangePassword) {
+    sendError(
+      res,
+      403,
+      'برای ادامه ابتدا رمز عبور موقت خود را تغییر دهید.',
+      { code: 'must_change_password' }
+    );
+    return null;
+  }
   return auth;
+}
+
+// A user row (with company) only if it belongs to the given company.
+function getCompanyUserRow(db, userId, companyId) {
+  if (!Number.isInteger(userId) || companyId == null) return null;
+  return (
+    db
+      .prepare(`${USER_WITH_COMPANY_SELECT} WHERE u.id = ? AND u.company_id = ?`)
+      .get(userId, companyId) || null
+  );
+}
+
+function countActiveManagers(db, companyId) {
+  return db
+    .prepare(
+      "SELECT COUNT(*) AS c FROM users WHERE company_id = ? AND role = 'manager' AND is_active = 1"
+    )
+    .get(companyId).c;
+}
+
+function usernameTaken(db, username, excludeUserId = null) {
+  const row = db
+    .prepare(
+      'SELECT id FROM users WHERE (username = ? OR legacy_username = ?) AND id <> ?'
+    )
+    .get(username, username, excludeUserId ?? -1);
+  return Boolean(row);
 }
 
 function requireManager(req, res) {
@@ -187,7 +230,7 @@ function getSummaryForUser(userRow, monthKey) {
   const nowParts = getTehranNowParts();
   const range = getJalaliMonthRange(monthKey || nowParts.jalaliMonthKey);
   const logs = getLogsForUserRange(userRow.id, range.startDate, range.endDate);
-  const holidayMap = getHolidayMapForRange(db, range.startDate, range.endDate, range.jy);
+  const holidayMap = getHolidayMapForRange(db, range.startDate, range.endDate, range.jy, userRow.company_id);
 
   // Ensure an open shift started slightly outside the range is still surfaced if current month
   const openLog = getOpenLogForUser(userRow.id);
@@ -364,21 +407,101 @@ async function handleApi(req, res, urlObj) {
     if (!username || !password) {
       return sendError(res, 400, 'نام کاربری و رمز عبور الزامی است.');
     }
-    const row = db.prepare('SELECT * FROM users WHERE username = ?').get(username);
+    // Canonical username (ali.telegram) or a pre-migration legacy alias.
+    const row = db
+      .prepare(`${USER_WITH_COMPANY_SELECT} WHERE u.username = ? OR u.legacy_username = ?`)
+      .get(username, username);
     if (!row || !verifyPassword(password, row.password_hash)) {
       return sendError(res, 401, 'نام کاربری یا رمز عبور اشتباه است.');
     }
+    if (!row.is_active || (row.company_id != null && !row.company_is_active)) {
+      return sendError(res, 403, 'حساب کاربری شما غیرفعال است؛ با مدیر شرکت تماس بگیرید.');
+    }
     const token = createSession(row.id);
+    const user = sanitizeUser(row);
     return sendJson(
       res,
       200,
-      { ok: true, user: sanitizeUser(row) },
+      { ok: true, user, company: user.company },
+      { 'Set-Cookie': buildSessionCookie(token) }
+    );
+  }
+
+  // Public company registration: creates the company and its manager account.
+  if (method === 'POST' && pathname === '/api/auth/register-company') {
+    const body = await readJsonBody(req);
+    const companyName = String(body.company_name || '').trim();
+    const managerName = String(body.full_name || body.manager_name || '').trim();
+    const password = String(body.password || '');
+    if (companyName.length < 2 || companyName.length > 80) {
+      return sendError(res, 400, 'نام شرکت باید بین ۲ تا ۸۰ کاراکتر باشد.');
+    }
+    const slugCheck = validateSlug(body.company_slug || body.slug);
+    if (slugCheck.error) return sendError(res, 400, slugCheck.error);
+    const slug = slugCheck.slug;
+    if (managerName.length < 2 || managerName.length > 80) {
+      return sendError(res, 400, 'نام و نام خانوادگی مدیر معتبر وارد کنید.');
+    }
+    const localCheck = parseLocalUsername(body.username || body.manager_username, slug);
+    if (localCheck.error) return sendError(res, 400, localCheck.error);
+    if (password.length < 6) {
+      return sendError(res, 400, 'رمز عبور باید حداقل ۶ کاراکتر باشد.');
+    }
+    if (body.password_confirm !== undefined && String(body.password_confirm) !== password) {
+      return sendError(res, 400, 'رمز عبور و تکرار آن یکسان نیستند.');
+    }
+    if (db.prepare('SELECT id FROM companies WHERE slug = ?').get(slug)) {
+      return sendError(res, 409, 'این شناسهٔ شرکت قبلاً ثبت شده است؛ شناسهٔ دیگری انتخاب کنید.');
+    }
+    const username = fullUsername(localCheck.local, slug);
+    if (usernameTaken(db, username)) {
+      return sendError(res, 409, 'این نام کاربری قبلاً ثبت شده است.');
+    }
+
+    const nowIso = new Date().toISOString();
+    let companyRow;
+    let managerRow;
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      const companyInfo = db
+        .prepare('INSERT INTO companies (name, slug, is_active, created_at) VALUES (?, ?, 1, ?)')
+        .run(companyName, slug, nowIso);
+      const managerInfo = db
+        .prepare(
+          `INSERT INTO users (
+            username, full_name, password_hash, role, department, job_title,
+            overtime_mode, daily_target_minutes, monthly_target_minutes,
+            hourly_rate, overtime_multiplier, company_id, is_active,
+            must_change_password, created_at
+          ) VALUES (?, ?, ?, 'manager', 'مدیریت', 'مدیر شرکت', 'daily', 480, 10560, 0, 1.4, ?, 1, 0, ?)`
+        )
+        .run(username, managerName, hashPassword(password), companyInfo.lastInsertRowid, nowIso);
+      companyRow = db.prepare('SELECT * FROM companies WHERE id = ?').get(companyInfo.lastInsertRowid);
+      managerRow = getUserRowById(Number(managerInfo.lastInsertRowid));
+      db.exec('COMMIT');
+    } catch (err) {
+      db.exec('ROLLBACK');
+      if (String(err.message || '').includes('UNIQUE')) {
+        return sendError(res, 409, 'این شناسهٔ شرکت یا نام کاربری قبلاً ثبت شده است.');
+      }
+      throw err;
+    }
+    const token = createSession(managerRow.id);
+    const user = sanitizeUser(managerRow);
+    return sendJson(
+      res,
+      201,
+      { ok: true, user, company: sanitizeCompany(companyRow) },
       { 'Set-Cookie': buildSessionCookie(token) }
     );
   }
 
   if (method === 'POST' && pathname === '/api/auth/register') {
-    return sendError(res, 403, 'ثبت‌نام عمومی غیرفعال است. برای ایجاد حساب با مدیر تماس بگیرید.');
+    return sendError(
+      res,
+      403,
+      'ثبت‌نام فردی غیرفعال است؛ مدیر شرکت از «ساخت پنل شرکت» ثبت‌نام می‌کند و برای کارمندان حساب می‌سازد.'
+    );
   }
 
   if (method === 'POST' && pathname === '/api/auth/logout') {
@@ -388,15 +511,44 @@ async function handleApi(req, res, urlObj) {
   }
 
   if (method === 'GET' && pathname === '/api/auth/me') {
-    const auth = requireAuth(req, res);
+    const auth = requireAuth(req, res, { allowMustChangePassword: true });
     if (!auth) return;
     const now = getTehranNowParts();
     return sendJson(res, 200, {
       ok: true,
       user: auth.user,
+      company: auth.user.company,
       now,
       current_month: getJalaliMonthRange(now.jalaliMonthKey),
     });
+  }
+
+  // Change own password (also the forced first-login change for temp passwords).
+  if (method === 'POST' && pathname === '/api/auth/change-password') {
+    const auth = requireAuth(req, res, { allowMustChangePassword: true });
+    if (!auth) return;
+    const body = await readJsonBody(req);
+    const currentPassword = String(body.current_password || '');
+    const newPassword = String(body.new_password || '');
+    const current = db.prepare('SELECT * FROM users WHERE id = ?').get(auth.user.id);
+    if (!verifyPassword(currentPassword, current.password_hash)) {
+      return sendError(res, 403, 'رمز عبور فعلی اشتباه است.');
+    }
+    if (newPassword.length < 6) {
+      return sendError(res, 400, 'رمز عبور جدید باید حداقل ۶ کاراکتر باشد.');
+    }
+    if (newPassword === currentPassword) {
+      return sendError(res, 400, 'رمز عبور جدید باید با رمز فعلی متفاوت باشد.');
+    }
+    if (body.password_confirm !== undefined && String(body.password_confirm) !== newPassword) {
+      return sendError(res, 400, 'رمز عبور جدید و تکرار آن یکسان نیستند.');
+    }
+    db.prepare(
+      'UPDATE users SET password_hash = ?, must_change_password = 0 WHERE id = ?'
+    ).run(hashPassword(newPassword), current.id);
+    db.prepare('DELETE FROM sessions WHERE user_id = ? AND token <> ?').run(current.id, auth.token);
+    const user = sanitizeUser(getUserRowById(current.id));
+    return sendJson(res, 200, { ok: true, user, company: user.company });
   }
 
   // --- Employee Dashboard ---
@@ -405,11 +557,12 @@ async function handleApi(req, res, urlObj) {
     if (!auth) return;
     const now = getTehranNowParts();
     const monthParam = urlObj.searchParams.get('month') || now.jalaliMonthKey;
-    const userRow = db.prepare('SELECT * FROM users WHERE id = ?').get(auth.user.id);
+    const userRow = getUserRowById(auth.user.id);
     const summary = getSummaryForUser(userRow, monthParam);
     return sendJson(res, 200, {
       ok: true,
       user: sanitizeUser(userRow),
+      company: sanitizeUser(userRow).company,
       now,
       prev_month: shiftJalaliMonth(summary.month.monthKey, -1),
       next_month: shiftJalaliMonth(summary.month.monthKey, 1),
@@ -494,7 +647,7 @@ async function handleApi(req, res, urlObj) {
         return sendError(res, 403, 'اجازه ثبت تردد برای کاربر دیگر را ندارید.');
       }
       targetUserId = Number(body.user_id);
-      if (!db.prepare('SELECT id FROM users WHERE id = ?').get(targetUserId)) {
+      if (!getCompanyUserRow(db, targetUserId, auth.user.company_id)) {
         return sendError(res, 404, 'کاربر مورد نظر یافت نشد.');
       }
     }
@@ -571,7 +724,7 @@ async function handleApi(req, res, urlObj) {
         return sendError(res, 403, 'اجازه ثبت تردد برای کاربر دیگر را ندارید.');
       }
       targetUserId = Number(body.user_id);
-      const targetUser = db.prepare('SELECT id FROM users WHERE id = ?').get(targetUserId);
+      const targetUser = getCompanyUserRow(db, targetUserId, auth.user.company_id);
       if (!targetUser) return sendError(res, 404, 'کاربر مورد نظر یافت نشد.');
     }
 
@@ -640,9 +793,13 @@ async function handleApi(req, res, urlObj) {
     if (!existing) return sendError(res, 404, 'رکورد تردد پیدا نشد.');
 
     const isOwner = existing.user_id === auth.user.id;
-    const isManager = auth.user.role === 'manager';
+    const logOwner = getUserRowById(existing.user_id);
+    const isManager =
+      auth.user.role === 'manager' &&
+      logOwner &&
+      logOwner.company_id === auth.user.company_id;
     if (!isOwner && !isManager) {
-      return sendError(res, 403, 'دسترسی غیرمجاز به این رکورد.');
+      return sendError(res, 404, 'رکورد تردد پیدا نشد.');
     }
 
     if (method === 'DELETE') {
@@ -735,30 +892,64 @@ async function handleApi(req, res, urlObj) {
     return sendError(res, 403, 'تنظیم ساعت کاری و نحوه محاسبه اضافه‌کاری فقط از طریق پنل مدیر انجام می‌شود.');
   }
 
-  // --- Manager account settings ---
+  // --- Manager account + company settings ---
   if (method === 'PATCH' && pathname === '/api/settings/manager-profile') {
     const auth = requireManager(req, res);
     if (!auth) return;
     const body = await readJsonBody(req);
-    const current = db.prepare('SELECT * FROM users WHERE id = ?').get(auth.user.id);
-    const username = String(body.username || '').trim().toLowerCase();
+    const current = getUserRowById(auth.user.id);
+    const slug = current.company_slug;
+    // Username local part is editable; the .<slug> suffix is fixed by the company.
+    const localCheck = parseLocalUsername(
+      body.username !== undefined ? body.username : current.username,
+      slug
+    );
+    if (localCheck.error) return sendError(res, 400, localCheck.error);
+    const username = fullUsername(localCheck.local, slug);
     const fullName = String(body.full_name || '').trim();
     const department = String(body.department || '').trim().slice(0, 60);
     const jobTitle = String(body.job_title || '').trim().slice(0, 60);
     const newPassword = String(body.new_password || '');
-    if (!/^[a-z0-9_.-]{3,30}$/.test(username)) return sendError(res, 400, 'نام کاربری باید ۳ تا ۳۰ کاراکتر انگلیسی معتبر باشد.');
+    const companyName =
+      body.company_name !== undefined ? String(body.company_name).trim() : current.company_name;
+    if (body.company_slug !== undefined && String(body.company_slug).trim().toLowerCase() !== slug) {
+      return sendError(res, 400, 'شناسهٔ شرکت قابل تغییر نیست.');
+    }
+    if (companyName.length < 2 || companyName.length > 80) {
+      return sendError(res, 400, 'نام شرکت باید بین ۲ تا ۸۰ کاراکتر باشد.');
+    }
     if (fullName.length < 2 || fullName.length > 80) return sendError(res, 400, 'نام و نام خانوادگی معتبر وارد کنید.');
     if (newPassword && newPassword.length < 6) return sendError(res, 400, 'رمز عبور جدید باید حداقل ۶ کاراکتر باشد.');
     if ((username !== current.username || newPassword) && !verifyPassword(String(body.current_password || ''), current.password_hash)) {
       return sendError(res, 403, 'رمز عبور فعلی اشتباه است.');
     }
-    if (db.prepare('SELECT id FROM users WHERE username = ? AND id <> ?').get(username, current.id)) {
+    if (usernameTaken(db, username, current.id)) {
       return sendError(res, 409, 'این نام کاربری قبلاً ثبت شده است.');
     }
-    db.prepare('UPDATE users SET username = ?, full_name = ?, department = ?, job_title = ?, password_hash = ? WHERE id = ?')
-      .run(username, fullName, department, jobTitle, newPassword ? hashPassword(newPassword) : current.password_hash, current.id);
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      // Renaming drops the pre-migration legacy alias for the old name.
+      db.prepare(
+        `UPDATE users SET username = ?, legacy_username = ?, full_name = ?,
+           department = ?, job_title = ?, password_hash = ? WHERE id = ?`
+      ).run(
+        username,
+        username === current.username ? current.legacy_username : null,
+        fullName,
+        department,
+        jobTitle,
+        newPassword ? hashPassword(newPassword) : current.password_hash,
+        current.id
+      );
+      db.prepare('UPDATE companies SET name = ? WHERE id = ?').run(companyName, current.company_id);
+      db.exec('COMMIT');
+    } catch (err) {
+      db.exec('ROLLBACK');
+      throw err;
+    }
     if (newPassword) db.prepare('DELETE FROM sessions WHERE user_id = ? AND token <> ?').run(current.id, auth.token);
-    return sendJson(res, 200, { ok: true, user: sanitizeUser(db.prepare('SELECT * FROM users WHERE id = ?').get(current.id)) });
+    const user = sanitizeUser(getUserRowById(current.id));
+    return sendJson(res, 200, { ok: true, user, company: user.company });
   }
 
   // --- Profile Update (name / department / job_title) ---
@@ -766,7 +957,7 @@ async function handleApi(req, res, urlObj) {
     const auth = requireAuth(req, res);
     if (!auth) return;
     const body = await readJsonBody(req);
-    const current = db.prepare('SELECT * FROM users WHERE id = ?').get(auth.user.id);
+    const current = getUserRowById(auth.user.id);
     const fullName =
       body.full_name !== undefined ? String(body.full_name).trim() : current.full_name;
     const department =
@@ -784,8 +975,8 @@ async function handleApi(req, res, urlObj) {
       jobTitle,
       auth.user.id
     );
-    const updated = db.prepare('SELECT * FROM users WHERE id = ?').get(auth.user.id);
-    return sendJson(res, 200, { ok: true, user: sanitizeUser(updated) });
+    const user = sanitizeUser(getUserRowById(auth.user.id));
+    return sendJson(res, 200, { ok: true, user, company: user.company });
   }
 
   // --- Self CSV Export ---
@@ -794,7 +985,7 @@ async function handleApi(req, res, urlObj) {
     if (!auth) return;
     const now = getTehranNowParts();
     const monthKey = urlObj.searchParams.get('month') || now.jalaliMonthKey;
-    const userRow = db.prepare('SELECT * FROM users WHERE id = ?').get(auth.user.id);
+    const userRow = getUserRowById(auth.user.id);
     const summary = getSummaryForUser(userRow, monthKey);
     const csv = buildCsvForSummaries([{ user: sanitizeUser(userRow), summary }], summary.month.monthLabel);
     res.writeHead(200, {
@@ -806,14 +997,16 @@ async function handleApi(req, res, urlObj) {
     return;
   }
 
-  // --- Official & Custom Holidays ---
+  // --- Official (shared) & company holidays ---
   if (method === 'GET' && pathname === '/api/holidays/calendar') {
     const auth = requireAuth(req, res);
     if (!auth) return;
     const now = getTehranNowParts();
     const monthKey = urlObj.searchParams.get('month') || now.jalaliMonthKey;
     const range = getJalaliMonthRange(monthKey);
-    const holidayMap = getHolidayMapForRange(db, range.startDate, range.endDate, range.jy);
+    const holidayMap = getHolidayMapForRange(
+      db, range.startDate, range.endDate, range.jy, auth.user.company_id
+    );
     const WEEKDAY_ORDER = {
       'شنبه': 0,
       'یکشنبه': 1,
@@ -867,13 +1060,13 @@ async function handleApi(req, res, urlObj) {
     let rows;
     if (monthParam && /^\d{4}-\d{2}$/.test(monthParam)) {
       const range = getJalaliMonthRange(monthParam);
-      rows = db
-        .prepare('SELECT * FROM holidays WHERE work_date >= ? AND work_date <= ? ORDER BY work_date ASC')
-        .all(range.startDate, range.endDate);
+      rows = listHolidays(db, {
+        startDate: range.startDate,
+        endDate: range.endDate,
+        companyId: auth.user.company_id,
+      });
     } else {
-      rows = db
-        .prepare('SELECT * FROM holidays WHERE jalali_date LIKE ? ORDER BY jalali_date ASC')
-        .all(`${yearParam}-%`);
+      rows = listHolidays(db, { year: yearParam, companyId: auth.user.company_id });
     }
     const holidays = rows.map((r) => ({
       ...r,
@@ -890,9 +1083,7 @@ async function handleApi(req, res, urlObj) {
     const monthKey = body.month || now.jalaliMonthKey;
     const result = await syncMonthHolidaysFromApi(db, monthKey);
     const range = getJalaliMonthRange(monthKey);
-    const rows = db
-      .prepare('SELECT * FROM holidays WHERE jalali_date LIKE ? ORDER BY jalali_date ASC')
-      .all(`${range.jy}-%`);
+    const rows = listHolidays(db, { year: range.jy, companyId: auth.user.company_id });
     return sendJson(res, 200, {
       ok: true,
       result,
@@ -900,41 +1091,67 @@ async function handleApi(req, res, urlObj) {
     });
   }
 
+  // Add a company holiday, or (is_holiday=false) mark an official holiday as
+  // a working day for this company only.
   if (method === 'POST' && pathname === '/api/holidays') {
     const auth = requireManager(req, res);
     if (!auth) return;
     const body = await readJsonBody(req);
     const workDate = String(body.work_date || '').trim();
+    const isHoliday = body.is_holiday !== false;
     const title = String(body.title || '').trim().slice(0, 120);
     if (!parseIsoDate(workDate)) {
       return sendError(res, 400, 'تاریخ تعطیلی نامعتبر است.');
     }
-    if (title.length < 2) {
+    if (isHoliday && title.length < 2) {
       return sendError(res, 400, 'عنوان مناسبت/تعطیلی را وارد کنید.');
     }
     const j = formatJalaliFromIso(workDate);
     db.prepare(`
-      INSERT INTO holidays (work_date, jalali_date, title, source, created_at)
-      VALUES (?, ?, ?, 'custom', ?)
-      ON CONFLICT(work_date) DO UPDATE SET
+      INSERT INTO company_holidays (company_id, work_date, jalali_date, title, is_holiday, created_at)
+      VALUES (?, ?, ?, ?, ?, ?)
+      ON CONFLICT(company_id, work_date) DO UPDATE SET
+        jalali_date = excluded.jalali_date,
         title = excluded.title,
-        source = 'custom'
-    `).run(workDate, j.jalaliDate, title, new Date().toISOString());
+        is_holiday = excluded.is_holiday
+    `).run(
+      auth.user.company_id,
+      workDate,
+      j.jalaliDate,
+      isHoliday ? title : '',
+      isHoliday ? 1 : 0,
+      new Date().toISOString()
+    );
     return sendJson(res, 201, {
       ok: true,
-      holiday: { work_date: workDate, jalali_date: j.jalaliDate, title, source: 'custom', jalali: j },
+      holiday: {
+        work_date: workDate,
+        jalali_date: j.jalaliDate,
+        title: isHoliday ? title : '',
+        source: 'custom',
+        is_holiday: isHoliday,
+        company_id: auth.user.company_id,
+        jalali: j,
+      },
     });
   }
 
+  // Removes only this company's override for the day; official holidays and
+  // other companies are untouched (an official holiday becomes visible again).
   const holidayDelMatch = /^\/api\/holidays\/(\d{4}-\d{2}-\d{2})$/.exec(pathname);
   if (method === 'DELETE' && holidayDelMatch) {
     const auth = requireManager(req, res);
     if (!auth) return;
-    db.prepare('DELETE FROM holidays WHERE work_date = ?').run(holidayDelMatch[1]);
+    const info = db
+      .prepare('DELETE FROM company_holidays WHERE company_id = ? AND work_date = ?')
+      .run(auth.user.company_id, holidayDelMatch[1]);
+    if (info.changes === 0) {
+      return sendError(res, 404, 'تعطیلی سازمانی برای این روز در شرکت شما ثبت نشده است.');
+    }
     return sendJson(res, 200, { ok: true });
   }
 
-  // --- Manager Overview ---
+  // --- Manager Overview (own company only) ---
   if (method === 'GET' && pathname === '/api/manager/overview') {
     const auth = requireManager(req, res);
     if (!auth) return;
@@ -942,8 +1159,12 @@ async function handleApi(req, res, urlObj) {
     const monthKey = urlObj.searchParams.get('month') || now.jalaliMonthKey;
     const range = getJalaliMonthRange(monthKey);
     const users = db
-      .prepare("SELECT * FROM users WHERE role = 'employee' ORDER BY full_name ASC")
-      .all();
+      .prepare(
+        `${USER_WITH_COMPANY_SELECT}
+         WHERE u.company_id = ?
+         ORDER BY CASE u.role WHEN 'manager' THEN 0 ELSE 1 END, u.full_name ASC`
+      )
+      .all(auth.user.company_id);
 
     let teamTotalMinutes = 0;
     let teamRegularMinutes = 0;
@@ -954,7 +1175,7 @@ async function handleApi(req, res, urlObj) {
     const employees = users.map((u) => {
       const summary = getSummaryForUser(u, range.monthKey);
       const openLog = getOpenLogForUser(u.id);
-      const isPresent = Boolean(openLog);
+      const isPresent = Boolean(openLog) && Boolean(u.is_active);
       if (isPresent) presentNowCount += 1;
 
       teamTotalMinutes += summary.totals.total_minutes;
@@ -982,12 +1203,13 @@ async function handleApi(req, res, urlObj) {
 
     return sendJson(res, 200, {
       ok: true,
+      company: auth.user.company,
       now,
       month: range,
       prev_month: shiftJalaliMonth(range.monthKey, -1),
       next_month: shiftJalaliMonth(range.monthKey, 1),
       kpis: {
-        users_count: employees.length,
+        users_count: employees.filter((e) => e.user.role === 'employee').length,
         present_now: presentNowCount,
         team_total_minutes: teamTotalMinutes,
         team_regular_minutes: teamRegularMinutes,
@@ -998,29 +1220,29 @@ async function handleApi(req, res, urlObj) {
     });
   }
 
-  // --- Manager Create Employee ---
+  // --- Manager Create Employee (own company; suffix added server-side) ---
   if (method === 'POST' && pathname === '/api/manager/users') {
     const auth = requireManager(req, res);
     if (!auth) return;
     const body = await readJsonBody(req);
-    const username = String(body.username || '').trim().toLowerCase();
+    const slug = auth.user.company.slug;
+    const localCheck = parseLocalUsername(body.username, slug);
+    if (localCheck.error) return sendError(res, 400, localCheck.error);
+    const username = fullUsername(localCheck.local, slug);
     const fullName = String(body.full_name || '').trim();
     const password = String(body.password || '');
     const role = body.role === 'manager' ? 'manager' : 'employee';
     const department = String(body.department || '').trim().slice(0, 60);
     const jobTitle = String(body.job_title || '').trim().slice(0, 60);
 
-    if (!/^[a-z0-9_.-]{3,30}$/.test(username)) {
-      return sendError(res, 400, 'نام کاربری باید بین ۳ تا ۳۰ کاراکتر انگلیسی یا عدد باشد.');
-    }
     if (fullName.length < 2) {
       return sendError(res, 400, 'نام و نام خانوادگی الزامی است.');
     }
     if (password.length < 6) {
-      return sendError(res, 400, 'رمز عبور باید حداقل ۶ کاراکتر باشد.');
+      return sendError(res, 400, 'رمز عبور موقت باید حداقل ۶ کاراکتر باشد.');
     }
-    if (db.prepare('SELECT id FROM users WHERE username = ?').get(username)) {
-      return sendError(res, 409, 'این نام کاربری قبلاً ثبت شده است.');
+    if (usernameTaken(db, username)) {
+      return sendError(res, 409, `نام کاربری ${username} در شرکت شما قبلاً ثبت شده است.`);
     }
 
     const base = {
@@ -1033,13 +1255,16 @@ async function handleApi(req, res, urlObj) {
     const policy = normalizePolicyInput(body, base);
     if (policy.error) return sendError(res, 400, policy.error);
 
+    // company_id always comes from the manager's session, never the client.
+    // The password is temporary: the user must change it on first login.
     const info = db
       .prepare(
         `INSERT INTO users (
           username, full_name, password_hash, role, department, job_title,
           overtime_mode, daily_target_minutes, monthly_target_minutes,
-          hourly_rate, overtime_multiplier, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          hourly_rate, overtime_multiplier, company_id, is_active,
+          must_change_password, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 1, ?)`
       )
       .run(
         username,
@@ -1053,10 +1278,11 @@ async function handleApi(req, res, urlObj) {
         policy.monthly_target_minutes,
         policy.hourly_rate,
         policy.overtime_multiplier,
+        auth.user.company_id,
         new Date().toISOString()
       );
 
-    const created = db.prepare('SELECT * FROM users WHERE id = ?').get(info.lastInsertRowid);
+    const created = getUserRowById(Number(info.lastInsertRowid));
     return sendJson(res, 201, { ok: true, user: sanitizeUser(created) });
   }
 
@@ -1065,8 +1291,7 @@ async function handleApi(req, res, urlObj) {
   if (method === 'GET' && mgrSummaryMatch) {
     const auth = requireManager(req, res);
     if (!auth) return;
-    const userId = Number(mgrSummaryMatch[1]);
-    const userRow = db.prepare('SELECT * FROM users WHERE id = ?').get(userId);
+    const userRow = getCompanyUserRow(db, Number(mgrSummaryMatch[1]), auth.user.company_id);
     if (!userRow) return sendError(res, 404, 'کاربر پیدا نشد.');
     const now = getTehranNowParts();
     const monthKey = urlObj.searchParams.get('month') || now.jalaliMonthKey;
@@ -1086,8 +1311,7 @@ async function handleApi(req, res, urlObj) {
   if (method === 'POST' && mgrApproveMatch) {
     const auth = requireManager(req, res);
     if (!auth) return;
-    const userId = Number(mgrApproveMatch[1]);
-    const userRow = db.prepare('SELECT id FROM users WHERE id = ?').get(userId);
+    const userRow = getCompanyUserRow(db, Number(mgrApproveMatch[1]), auth.user.company_id);
     if (!userRow) return sendError(res, 404, 'کاربر پیدا نشد.');
     const body = await readJsonBody(req);
     const range = getJalaliMonthRange(body.month);
@@ -1099,9 +1323,37 @@ async function handleApi(req, res, urlObj) {
          SET approved = ?, updated_at = ?
          WHERE user_id = ? AND work_date >= ? AND work_date <= ?`
       )
-      .run(approved, new Date().toISOString(), userId, range.startDate, range.endDate);
+      .run(approved, new Date().toISOString(), userRow.id, range.startDate, range.endDate);
 
     return sendJson(res, 200, { ok: true, updated: info.changes });
+  }
+
+  // --- Manager Activate / Deactivate Employee ---
+  const mgrActiveMatch = /^\/api\/manager\/users\/(\d+)\/active$/.exec(pathname);
+  if (method === 'POST' && mgrActiveMatch) {
+    const auth = requireManager(req, res);
+    if (!auth) return;
+    const target = getCompanyUserRow(db, Number(mgrActiveMatch[1]), auth.user.company_id);
+    if (!target) return sendError(res, 404, 'کاربر پیدا نشد.');
+    const body = await readJsonBody(req);
+    const isActive = body.is_active === true || body.is_active === 1;
+    if (!isActive) {
+      if (target.id === auth.user.id) {
+        return sendError(res, 400, 'امکان غیرفعال‌کردن حساب خودتان وجود ندارد.');
+      }
+      if (
+        target.role === 'manager' &&
+        target.is_active &&
+        countActiveManagers(db, auth.user.company_id) <= 1
+      ) {
+        return sendError(res, 400, 'آخرین مدیر فعال شرکت را نمی‌توان غیرفعال کرد.');
+      }
+    }
+    db.prepare('UPDATE users SET is_active = ? WHERE id = ?').run(isActive ? 1 : 0, target.id);
+    if (!isActive) {
+      db.prepare('DELETE FROM sessions WHERE user_id = ?').run(target.id);
+    }
+    return sendJson(res, 200, { ok: true, user: sanitizeUser(getUserRowById(target.id)) });
   }
 
   // --- Manager Update Employee ---
@@ -1109,8 +1361,7 @@ async function handleApi(req, res, urlObj) {
   if (method === 'PATCH' && mgrUserMatch) {
     const auth = requireManager(req, res);
     if (!auth) return;
-    const userId = Number(mgrUserMatch[1]);
-    const current = db.prepare('SELECT * FROM users WHERE id = ?').get(userId);
+    const current = getCompanyUserRow(db, Number(mgrUserMatch[1]), auth.user.company_id);
     if (!current) return sendError(res, 404, 'کاربر پیدا نشد.');
     const body = await readJsonBody(req);
 
@@ -1127,13 +1378,24 @@ async function handleApi(req, res, urlObj) {
       body.role === 'manager' || body.role === 'employee' ? body.role : current.role;
 
     if (fullName.length < 2) return sendError(res, 400, 'نام معتبر وارد کنید.');
+    if (body.password !== undefined && body.password !== '' && String(body.password).length < 6) {
+      return sendError(res, 400, 'رمز عبور موقت باید حداقل ۶ کاراکتر باشد.');
+    }
+    if (current.role === 'manager' && role === 'employee') {
+      if (current.id === auth.user.id) {
+        return sendError(res, 400, 'نقش خودتان را نمی‌توانید به کارمند تغییر دهید.');
+      }
+      if (current.is_active && countActiveManagers(db, auth.user.company_id) <= 1) {
+        return sendError(res, 400, 'آخرین مدیر فعال شرکت را نمی‌توان به کارمند تبدیل کرد.');
+      }
+    }
 
     db.prepare(
       `UPDATE users
        SET full_name = ?, department = ?, job_title = ?, role = ?,
            overtime_mode = ?, daily_target_minutes = ?, monthly_target_minutes = ?,
            hourly_rate = ?, overtime_multiplier = ?
-       WHERE id = ?`
+       WHERE id = ? AND company_id = ?`
     ).run(
       fullName,
       department,
@@ -1144,17 +1406,25 @@ async function handleApi(req, res, urlObj) {
       policy.monthly_target_minutes,
       policy.hourly_rate,
       policy.overtime_multiplier,
-      userId
+      current.id,
+      auth.user.company_id
     );
 
-    if (body.password && String(body.password).length >= 6) {
-      db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(
-        hashPassword(String(body.password)),
-        userId
-      );
+    if (body.password) {
+      const isSelf = current.id === auth.user.id;
+      // A manager-reset password is temporary and forces a change at next
+      // login; existing sessions of that user are invalidated.
+      db.prepare(
+        'UPDATE users SET password_hash = ?, must_change_password = ? WHERE id = ?'
+      ).run(hashPassword(String(body.password)), isSelf ? 0 : 1, current.id);
+      if (isSelf) {
+        db.prepare('DELETE FROM sessions WHERE user_id = ? AND token <> ?').run(current.id, auth.token);
+      } else {
+        db.prepare('DELETE FROM sessions WHERE user_id = ?').run(current.id);
+      }
     }
 
-    const updated = db.prepare('SELECT * FROM users WHERE id = ?').get(userId);
+    const updated = getUserRowById(current.id);
     return sendJson(res, 200, { ok: true, user: sanitizeUser(updated) });
   }
 
@@ -1162,17 +1432,26 @@ async function handleApi(req, res, urlObj) {
   if (method === 'DELETE' && mgrUserMatch) {
     const auth = requireManager(req, res);
     if (!auth) return;
-    const userId = Number(mgrUserMatch[1]);
-    if (userId === auth.user.id) {
+    const target = getCompanyUserRow(db, Number(mgrUserMatch[1]), auth.user.company_id);
+    if (!target) return sendError(res, 404, 'کاربر پیدا نشد.');
+    if (target.id === auth.user.id) {
       return sendError(res, 400, 'امکان حذف حساب کاربری فعلی خودتان وجود ندارد.');
     }
-    const existing = db.prepare('SELECT id FROM users WHERE id = ?').get(userId);
-    if (!existing) return sendError(res, 404, 'کاربر پیدا نشد.');
-    db.prepare('DELETE FROM users WHERE id = ?').run(userId);
+    if (
+      target.role === 'manager' &&
+      target.is_active &&
+      countActiveManagers(db, auth.user.company_id) <= 1
+    ) {
+      return sendError(res, 400, 'آخرین مدیر فعال شرکت را نمی‌توان حذف کرد.');
+    }
+    db.prepare('DELETE FROM users WHERE id = ? AND company_id = ?').run(
+      target.id,
+      auth.user.company_id
+    );
     return sendJson(res, 200, { ok: true });
   }
 
-  // --- Manager CSV Export ---
+  // --- Manager CSV Export (own company only) ---
   if (method === 'GET' && pathname === '/api/manager/export') {
     const auth = requireManager(req, res);
     if (!auth) return;
@@ -1183,11 +1462,16 @@ async function handleApi(req, res, urlObj) {
 
     let users;
     if (userIdParam && /^\d+$/.test(userIdParam)) {
-      const row = db.prepare('SELECT * FROM users WHERE id = ?').get(Number(userIdParam));
+      const row = getCompanyUserRow(db, Number(userIdParam), auth.user.company_id);
       if (!row) return sendError(res, 404, 'کاربر پیدا نشد.');
       users = [row];
     } else {
-      users = db.prepare("SELECT * FROM users WHERE role = 'employee' ORDER BY full_name ASC").all();
+      users = db
+        .prepare(
+          `${USER_WITH_COMPANY_SELECT}
+           WHERE u.company_id = ? AND u.role = 'employee' ORDER BY u.full_name ASC`
+        )
+        .all(auth.user.company_id);
     }
 
     const items = users.map((u) => ({
@@ -1229,5 +1513,5 @@ const server = http.createServer(async (req, res) => {
 getDb();
 
 server.listen(PORT, HOST, () => {
-  console.log(`TimeYar server running at http://${HOST}:${PORT}`);
+  console.log(`TimeYar server running at http://${HOST}:${server.address().port}`);
 });
