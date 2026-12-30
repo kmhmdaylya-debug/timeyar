@@ -20,7 +20,7 @@ function run(dir, code) {
   return execFileSync(process.execPath, ['-e', code], { cwd: dir, encoding: 'utf8' });
 }
 
-test('cleanup backs up existing accounts, preserves manager data and runs only once', (t) => {
+test('existing employee accounts and their data survive restarts (no cleanup deletion)', (t) => {
   const dir = fixture(t);
   run(dir, `
     const db = require('./lib/db').getDb();
@@ -38,22 +38,22 @@ test('cleanup backs up existing accounts, preserves manager data and runs only o
   `);
   run(dir, "require('./lib/db').getDb().close()");
   let db = new DatabaseSync(path.join(dir, 'data/timeyar.db'));
-  assert.deepEqual(db.prepare('SELECT username FROM users').all().map(r => r.username), ['manager.timeyar']);
-  assert.equal(db.prepare('SELECT password_hash FROM users').get().password_hash, 'existing-manager-password');
-  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM sessions').get().n, 1);
-  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM attendance_logs').get().n, 1);
+  assert.deepEqual(
+    db.prepare('SELECT username FROM users ORDER BY username').all().map(r => r.username),
+    ['ali.timeyar', 'manager.timeyar', 'mina.timeyar', 'other.timeyar']
+  );
+  assert.equal(db.prepare("SELECT password_hash FROM users WHERE username = 'manager.timeyar'").get().password_hash, 'existing-manager-password');
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM sessions').get().n, 4);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM attendance_logs').get().n, 4);
   assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
   db.prepare("INSERT INTO users (username,full_name,password_hash,role,created_at) VALUES ('newemployee','New Employee','hash','employee','now')").run();
   db.close();
   const backups = fs.readdirSync(path.join(dir, 'data')).filter(n => n.startsWith('before-account-cleanup-'));
-  assert.equal(backups.length, 1);
-  const backup = new DatabaseSync(path.join(dir, 'data', backups[0]));
-  assert.equal(backup.prepare('SELECT COUNT(*) AS n FROM users').get().n, 4);
-  assert.equal(backup.prepare('SELECT COUNT(*) AS n FROM attendance_logs').get().n, 4);
-  backup.close();
+  assert.equal(backups.length, 0);
   run(dir, "require('./lib/db').getDb().close()");
   db = new DatabaseSync(path.join(dir, 'data/timeyar.db'));
-  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM users').get().n, 2);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM users').get().n, 5);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM attendance_logs').get().n, 4);
   db.close();
 });
 

@@ -1,0 +1,177 @@
+/* Creator (site owner) panel — reuses variables/classes from styles.css */
+.creator-shell {
+  max-inline-size: 1240px;
+  margin-inline: auto;
+  padding: 1.5rem 1.25rem 3rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.creator-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.creator-brand {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+}
+
+.creator-brand h1 {
+  margin: 0;
+  font-size: 1.45rem;
+  font-weight: 800;
+}
+
+.creator-brand p {
+  margin: 0.1rem 0 0;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+}
+
+.creator-logo {
+  inline-size: 48px;
+  block-size: 48px;
+  border-radius: 14px;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  background: linear-gradient(135deg, var(--primary), var(--success-solid));
+  box-shadow: var(--shadow-md);
+}
+
+.creator-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.creator-auth {
+  max-inline-size: 480px;
+  inline-size: 100%;
+  margin-inline: auto;
+}
+
+.creator-auth form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+  margin-block-start: 1rem;
+}
+
+.creator-warning {
+  margin-block-start: 1rem;
+  line-height: 1.9;
+}
+
+.creator-submit {
+  inline-size: 100%;
+  min-block-size: 48px;
+}
+
+.creator-form-actions {
+  display: flex;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+
+.creator-kpis {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.creator-section {
+  margin-block-start: 1.25rem;
+}
+
+.creator-search {
+  min-inline-size: min(320px, 100%);
+}
+
+.creator-company-link {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  font-weight: 700;
+  color: var(--primary);
+  text-align: start;
+  cursor: pointer;
+}
+
+.creator-company-link:hover {
+  text-decoration: underline;
+}
+
+.creator-slug {
+  display: block;
+  color: var(--text-subtle);
+  font-size: 0.8rem;
+  direction: ltr;
+  text-align: end;
+}
+
+.creator-managers {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  font-size: 0.85rem;
+}
+
+.creator-managers .creator-slug {
+  display: inline;
+}
+
+.creator-row-actions {
+  display: flex;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+}
+
+.creator-subhead {
+  margin: 1.6rem 0 0.7rem;
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.creator-holidays {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.creator-holidays li {
+  border: 1px solid var(--border);
+  background: var(--bg-subtle);
+  border-radius: var(--radius-pill);
+  padding: 0.3rem 0.8rem;
+  font-size: 0.85rem;
+}
+
+.ltr-input {
+  direction: ltr;
+  text-align: left;
+}
+
+@media (max-width: 980px) {
+  .creator-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 560px) {
+  .creator-shell {
+    padding-inline: 0.85rem;
+  }
+  .creator-kpis {
+    grid-template-columns: 1fr 1fr;
+  }
+}

@@ -14,17 +14,25 @@ const {
   createSession,
   getUserBySession,
   deleteSession,
+  DEFAULT_COMPANY_SLUG,
+  sanitizeCreator,
+  createCreatorSession,
+  getCreatorBySession,
+  deleteCreatorSession,
   getLogsForUserRange,
   getOpenLogForUser,
 } = require('./lib/db');
 const { validateSlug, parseLocalUsername, fullUsername } = require('./lib/companies');
 const {
   SESSION_COOKIE,
+  CREATOR_SESSION_COOKIE,
   hashPassword,
   verifyPassword,
   parseCookies,
   buildSessionCookie,
   clearSessionCookie,
+  buildCreatorSessionCookie,
+  clearCreatorSessionCookie,
 } = require('./lib/auth');
 const {
   getTehranNowParts,
@@ -167,6 +175,25 @@ function requireManager(req, res) {
   if (!auth) return null;
   if (auth.user.role !== 'manager') {
     sendError(res, 403, 'دسترسی به این بخش فقط برای مدیر مجاز است.');
+    return null;
+  }
+  return auth;
+}
+
+// Creator (site owner) auth is fully separate from company user sessions:
+// a manager/employee cookie never grants creator access.
+function getAuthenticatedCreator(req) {
+  const cookies = parseCookies(req.headers.cookie);
+  const token = cookies[CREATOR_SESSION_COOKIE];
+  if (!token) return null;
+  const creator = getCreatorBySession(token);
+  return creator ? { creator, token } : null;
+}
+
+function requireCreator(req, res) {
+  const auth = getAuthenticatedCreator(req);
+  if (!auth) {
+    sendError(res, 401, 'برای دسترسی به پنل سازنده ابتدا وارد حساب سازنده شوید.');
     return null;
   }
   return auth;
@@ -348,7 +375,10 @@ function buildCsvForSummaries(items, monthLabel) {
 }
 
 function serveStatic(req, res, pathname) {
-  let target = pathname === '/' ? '/index.html' : pathname;
+  let target =
+    pathname === '/' ? '/index.html'
+    : pathname === '/creator' || pathname === '/creator/' ? '/creator.html'
+    : pathname;
   target = path.normalize(target).replace(/^(\.\.[/\\])+/, '');
   const filePath = path.join(PUBLIC_DIR, target);
 
@@ -397,6 +427,327 @@ async function handleApi(req, res, urlObj) {
       iso: new Date().toISOString(),
       month: getJalaliMonthRange(now.jalaliMonthKey),
     });
+  }
+
+
+  // --- Creator (site owner) panel: separate account, separate session ---
+  if (method === 'GET' && pathname === '/api/creator/status') {
+    const count = db.prepare('SELECT COUNT(*) AS c FROM creator_accounts').get().c;
+    const auth = getAuthenticatedCreator(req);
+    return sendJson(res, 200, {
+      ok: true,
+      setup_required: count === 0,
+      authenticated: Boolean(auth),
+      creator: auth ? auth.creator : null,
+    });
+  }
+
+  if (method === 'POST' && pathname === '/api/creator/setup') {
+    const body = await readJsonBody(req);
+    const fullName = String(body.full_name || '').trim();
+    const username = String(body.username || '').trim().toLowerCase();
+    const password = String(body.password || '');
+    if (fullName.length < 2 || fullName.length > 80) {
+      return sendError(res, 400, 'نام و نام خانوادگی سازنده را وارد کنید.');
+    }
+    if (!/^[a-z][a-z0-9_.-]{2,29}$/.test(username)) {
+      return sendError(res, 400, 'نام کاربری سازنده باید ۳ تا ۳۰ کاراکتر انگلیسی باشد و با حرف شروع شود.');
+    }
+    if (password.length < 8) {
+      return sendError(res, 400, 'رمز عبور سازنده باید حداقل ۸ کاراکتر باشد.');
+    }
+    let creatorRow = null;
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      const count = db.prepare('SELECT COUNT(*) AS c FROM creator_accounts').get().c;
+      if (count > 0) {
+        db.exec('ROLLBACK');
+        return sendError(res, 409, 'حساب سازنده قبلاً ساخته شده است؛ از بخش ورود سازنده وارد شوید.');
+      }
+      const info = db
+        .prepare('INSERT INTO creator_accounts (username, full_name, password_hash, created_at) VALUES (?, ?, ?, ?)')
+        .run(username, fullName, hashPassword(password), new Date().toISOString());
+      creatorRow = db.prepare('SELECT * FROM creator_accounts WHERE id = ?').get(info.lastInsertRowid);
+      db.exec('COMMIT');
+    } catch (err) {
+      try { db.exec('ROLLBACK'); } catch { /* already rolled back */ }
+      throw err;
+    }
+    const token = createCreatorSession(creatorRow.id);
+    return sendJson(
+      res, 201,
+      { ok: true, creator: sanitizeCreator(creatorRow) },
+      { 'Set-Cookie': buildCreatorSessionCookie(token) }
+    );
+  }
+
+  if (method === 'POST' && pathname === '/api/creator/login') {
+    const body = await readJsonBody(req);
+    const username = String(body.username || '').trim().toLowerCase();
+    const password = String(body.password || '');
+    if (!username || !password) {
+      return sendError(res, 400, 'نام کاربری و رمز عبور سازنده الزامی است.');
+    }
+    const row = db.prepare('SELECT * FROM creator_accounts WHERE username = ?').get(username);
+    if (!row || !verifyPassword(password, row.password_hash)) {
+      return sendError(res, 401, 'نام کاربری یا رمز عبور سازنده اشتباه است.');
+    }
+    const token = createCreatorSession(row.id);
+    return sendJson(
+      res, 200,
+      { ok: true, creator: sanitizeCreator(row) },
+      { 'Set-Cookie': buildCreatorSessionCookie(token) }
+    );
+  }
+
+  if (method === 'POST' && pathname === '/api/creator/logout') {
+    const auth = getAuthenticatedCreator(req);
+    if (auth) deleteCreatorSession(auth.token);
+    return sendJson(res, 200, { ok: true }, { 'Set-Cookie': clearCreatorSessionCookie() });
+  }
+
+  if (method === 'GET' && pathname === '/api/creator/me') {
+    const auth = requireCreator(req, res);
+    if (!auth) return;
+    return sendJson(res, 200, { ok: true, creator: auth.creator });
+  }
+
+  if (method === 'POST' && pathname === '/api/creator/change-password') {
+    const auth = requireCreator(req, res);
+    if (!auth) return;
+    const body = await readJsonBody(req);
+    const current = db.prepare('SELECT * FROM creator_accounts WHERE id = ?').get(auth.creator.id);
+    if (!verifyPassword(String(body.current_password || ''), current.password_hash)) {
+      return sendError(res, 403, 'رمز عبور فعلی سازنده اشتباه است.');
+    }
+    const newPassword = String(body.new_password || '');
+    if (newPassword.length < 8) {
+      return sendError(res, 400, 'رمز عبور جدید سازنده باید حداقل ۸ کاراکتر باشد.');
+    }
+    db.prepare('UPDATE creator_accounts SET password_hash = ? WHERE id = ?')
+      .run(hashPassword(newPassword), current.id);
+    db.prepare('DELETE FROM creator_sessions WHERE creator_id = ? AND token <> ?')
+      .run(current.id, auth.token);
+    return sendJson(res, 200, { ok: true, creator: sanitizeCreator(current) });
+  }
+
+  if (method === 'GET' && pathname === '/api/creator/overview') {
+    const auth = requireCreator(req, res);
+    if (!auth) return;
+    const now = getTehranNowParts();
+    const range = getJalaliMonthRange(now.jalaliMonthKey);
+    const one = (sql, ...args) => db.prepare(sql).get(...args).c;
+    const kpis = {
+      total_companies: one('SELECT COUNT(*) AS c FROM companies'),
+      active_companies: one('SELECT COUNT(*) AS c FROM companies WHERE is_active = 1'),
+      total_managers: one("SELECT COUNT(*) AS c FROM users WHERE role = 'manager'"),
+      total_employees: one("SELECT COUNT(*) AS c FROM users WHERE role = 'employee'"),
+      present_now: one(
+        'SELECT COUNT(DISTINCT user_id) AS c FROM attendance_logs WHERE check_out IS NULL'
+      ),
+      total_logs: one('SELECT COUNT(*) AS c FROM attendance_logs'),
+      checkins_today: one(
+        'SELECT COUNT(*) AS c FROM attendance_logs WHERE work_date = ?', now.workDate
+      ),
+      companies_this_jalali_month: one(
+        'SELECT COUNT(*) AS c FROM companies WHERE date(created_at) >= ? AND date(created_at) <= ?',
+        range.startDate, range.endDate
+      ),
+    };
+    const companies = db
+      .prepare('SELECT * FROM companies ORDER BY created_at DESC, id DESC')
+      .all()
+      .map((company) => {
+        const managers = db
+          .prepare(
+            `SELECT id, full_name, username, is_active, created_at FROM users
+             WHERE company_id = ? AND role = 'manager' ORDER BY created_at ASC, id ASC`
+          )
+          .all(company.id)
+          .map((m) => ({ ...m, is_active: Boolean(m.is_active) }));
+        const lastLog = db
+          .prepare(
+            `SELECT MAX(COALESCE(l.updated_at, l.created_at)) AS at
+             FROM attendance_logs l JOIN users u ON u.id = l.user_id
+             WHERE u.company_id = ?`
+          )
+          .get(company.id).at;
+        const lastUser = db
+          .prepare('SELECT MAX(created_at) AS at FROM users WHERE company_id = ?')
+          .get(company.id).at;
+        const lastActivity = [company.created_at, lastUser, lastLog]
+          .filter(Boolean).sort().pop() || company.created_at;
+        return {
+          ...sanitizeCompany(company),
+          managers,
+          manager_count: managers.length,
+          employee_count: one(
+            "SELECT COUNT(*) AS c FROM users WHERE company_id = ? AND role = 'employee'",
+            company.id
+          ),
+          present_now: one(
+            `SELECT COUNT(DISTINCT l.user_id) AS c FROM attendance_logs l
+             JOIN users u ON u.id = l.user_id
+             WHERE u.company_id = ? AND l.check_out IS NULL`,
+            company.id
+          ),
+          logs_count: one(
+            `SELECT COUNT(*) AS c FROM attendance_logs l
+             JOIN users u ON u.id = l.user_id WHERE u.company_id = ?`,
+            company.id
+          ),
+          custom_holidays_count: one(
+            'SELECT COUNT(*) AS c FROM company_holidays WHERE company_id = ?', company.id
+          ),
+          last_activity_at: lastActivity,
+        };
+      });
+    return sendJson(res, 200, { ok: true, creator: auth.creator, now, kpis, companies });
+  }
+
+  const creatorCompanyMatch = /^\/api\/creator\/companies\/(\d+)$/.exec(pathname);
+  if (method === 'GET' && creatorCompanyMatch) {
+    const auth = requireCreator(req, res);
+    if (!auth) return;
+    const company = db.prepare('SELECT * FROM companies WHERE id = ?').get(Number(creatorCompanyMatch[1]));
+    if (!company) return sendError(res, 404, 'شرکت پیدا نشد.');
+    const users = db
+      .prepare(
+        `SELECT u.*,
+           (SELECT COUNT(*) FROM attendance_logs l WHERE l.user_id = u.id) AS logs_count,
+           (SELECT MAX(l.work_date) FROM attendance_logs l WHERE l.user_id = u.id) AS last_work_date,
+           (SELECT l.check_in FROM attendance_logs l
+             WHERE l.user_id = u.id AND l.check_out IS NULL ORDER BY l.id DESC LIMIT 1) AS open_check_in,
+           (SELECT l.work_date FROM attendance_logs l
+             WHERE l.user_id = u.id AND l.check_out IS NULL ORDER BY l.id DESC LIMIT 1) AS open_work_date
+         FROM users u WHERE u.company_id = ?
+         ORDER BY CASE u.role WHEN 'manager' THEN 0 ELSE 1 END, u.full_name ASC, u.id ASC`
+      )
+      .all(company.id)
+      .map((row) => ({
+        id: row.id,
+        full_name: row.full_name,
+        username: row.username,
+        role: row.role,
+        department: row.department,
+        job_title: row.job_title,
+        is_active: Boolean(row.is_active),
+        must_change_password: Boolean(row.must_change_password),
+        created_at: row.created_at,
+        present_now: Boolean(row.open_check_in),
+        open_shift: row.open_check_in
+          ? { work_date: row.open_work_date, check_in: row.open_check_in }
+          : null,
+        logs_count: row.logs_count,
+        last_work_date: row.last_work_date,
+        last_work_date_jalali: row.last_work_date
+          ? formatJalaliFromIso(row.last_work_date)?.jalaliLabel || null
+          : null,
+      }));
+    const recentLogs = db
+      .prepare(
+        `SELECT l.*, u.full_name AS user_full_name, u.username AS user_username, u.role AS user_role
+         FROM attendance_logs l JOIN users u ON u.id = l.user_id
+         WHERE u.company_id = ? ORDER BY l.id DESC LIMIT 50`
+      )
+      .all(company.id)
+      .map((l) => ({
+        id: l.id,
+        user_id: l.user_id,
+        full_name: l.user_full_name,
+        username: l.user_username,
+        role: l.user_role,
+        work_date: l.work_date,
+        jalali_label: formatJalaliFromIso(l.work_date)?.jalaliLabel || l.work_date,
+        check_in: l.check_in,
+        check_out: l.check_out,
+        check_out_next_day: Boolean(l.check_out_next_day),
+        approved: Boolean(l.approved),
+        source: l.source,
+        note: l.note || '',
+        manager_note: l.manager_note || '',
+        created_at: l.created_at,
+        updated_at: l.updated_at,
+      }));
+    const holidays = db
+      .prepare('SELECT * FROM company_holidays WHERE company_id = ? ORDER BY work_date DESC')
+      .all(company.id)
+      .map((h) => ({
+        id: h.id,
+        work_date: h.work_date,
+        jalali_date: h.jalali_date,
+        jalali_label: formatJalaliFromIso(h.work_date)?.jalaliLabel || h.jalali_date,
+        title: h.title,
+        is_holiday: Boolean(h.is_holiday),
+        created_at: h.created_at,
+      }));
+    return sendJson(res, 200, {
+      ok: true,
+      company: sanitizeCompany(company),
+      users,
+      recent_logs: recentLogs,
+      holidays,
+    });
+  }
+
+  const creatorCompanyActiveMatch = /^\/api\/creator\/companies\/(\d+)\/active$/.exec(pathname);
+  if (method === 'POST' && creatorCompanyActiveMatch) {
+    const auth = requireCreator(req, res);
+    if (!auth) return;
+    const company = db
+      .prepare('SELECT * FROM companies WHERE id = ?')
+      .get(Number(creatorCompanyActiveMatch[1]));
+    if (!company) return sendError(res, 404, 'شرکت پیدا نشد.');
+    const body = await readJsonBody(req);
+    const isActive = body.is_active === true || body.is_active === 1;
+    if (!isActive && company.slug === DEFAULT_COMPANY_SLUG) {
+      return sendError(res, 400, 'شرکت پیش‌فرض تایم‌یار را نمی‌توان غیرفعال کرد.');
+    }
+    // Deactivate only: every record of the company is preserved.
+    db.prepare('UPDATE companies SET is_active = ? WHERE id = ?').run(isActive ? 1 : 0, company.id);
+    if (!isActive) {
+      db.prepare(
+        'DELETE FROM sessions WHERE user_id IN (SELECT id FROM users WHERE company_id = ?)'
+      ).run(company.id);
+    }
+    const updated = db.prepare('SELECT * FROM companies WHERE id = ?').get(company.id);
+    return sendJson(res, 200, { ok: true, company: sanitizeCompany(updated) });
+  }
+
+  const creatorUserActiveMatch = /^\/api\/creator\/users\/(\d+)\/active$/.exec(pathname);
+  if (method === 'POST' && creatorUserActiveMatch) {
+    const auth = requireCreator(req, res);
+    if (!auth) return;
+    const target = getUserRowById(Number(creatorUserActiveMatch[1]));
+    if (!target) return sendError(res, 404, 'کاربر پیدا نشد.');
+    const body = await readJsonBody(req);
+    const isActive = body.is_active === true || body.is_active === 1;
+    if (
+      !isActive && target.role === 'manager' && target.is_active &&
+      target.company_id != null && countActiveManagers(db, target.company_id) <= 1
+    ) {
+      return sendError(res, 400, 'آخرین مدیر فعال شرکت را نمی‌توان غیرفعال کرد.');
+    }
+    db.prepare('UPDATE users SET is_active = ? WHERE id = ?').run(isActive ? 1 : 0, target.id);
+    if (!isActive) db.prepare('DELETE FROM sessions WHERE user_id = ?').run(target.id);
+    return sendJson(res, 200, { ok: true, user: sanitizeUser(getUserRowById(target.id)) });
+  }
+
+  const creatorResetMatch = /^\/api\/creator\/users\/(\d+)\/reset-password$/.exec(pathname);
+  if (method === 'POST' && creatorResetMatch) {
+    const auth = requireCreator(req, res);
+    if (!auth) return;
+    const target = getUserRowById(Number(creatorResetMatch[1]));
+    if (!target) return sendError(res, 404, 'کاربر پیدا نشد.');
+    const body = await readJsonBody(req);
+    const password = String(body.password || '');
+    if (password.length < 6) {
+      return sendError(res, 400, 'رمز عبور موقت باید حداقل ۶ کاراکتر باشد.');
+    }
+    db.prepare('UPDATE users SET password_hash = ?, must_change_password = 1 WHERE id = ?')
+      .run(hashPassword(password), target.id);
+    db.prepare('DELETE FROM sessions WHERE user_id = ?').run(target.id);
+    return sendJson(res, 200, { ok: true, user: sanitizeUser(getUserRowById(target.id)) });
   }
 
   // --- Auth ---

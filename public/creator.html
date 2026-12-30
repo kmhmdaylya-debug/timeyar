@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>پنل سازنده تایم‌یار</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/styles.css?v=3" />
+    <link rel="stylesheet" href="/creator.css?v=1" />
+  </head>
+  <body>
+    <main class="creator-shell">
+      <header class="creator-header">
+        <div class="creator-brand">
+          <span class="creator-logo" aria-hidden="true">
+            <svg class="icon-lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="9"></circle>
+              <path d="M12 7v5l3 2"></path>
+            </svg>
+          </span>
+          <div>
+            <h1>پنل سازنده تایم‌یار</h1>
+            <p id="creator-subtitle">همهٔ شرکت‌ها و زیرمجموعه‌هایشان در یک نگاه</p>
+          </div>
+        </div>
+        <div id="creator-actions" class="creator-actions" hidden>
+          <span id="creator-name" class="badge badge-primary"></span>
+          <button type="button" id="btn-change-password" class="btn btn-ghost btn-sm">تغییر رمز سازنده</button>
+          <button type="button" id="btn-logout" class="btn btn-ghost btn-sm">خروج</button>
+        </div>
+      </header>
+
+      <div id="creator-alert" class="alert" role="alert" hidden></div>
+
+      <!-- First-run setup / login -->
+      <section id="auth-view" class="card creator-auth" hidden>
+        <div id="setup-box" hidden>
+          <h2 class="card-title">ساخت حساب سازنده</h2>
+          <p class="alert alert-error creator-warning">
+            این حساب فقط یک بار ساخته می‌شود و به همهٔ شرکت‌ها دسترسی دارد.
+            همین حالا و قبل از انتشار عمومی سایت، آن را با یک رمز قوی بسازید تا شخص دیگری نتواند حساب سازنده را تصاحب کند.
+          </p>
+          <form id="setup-form" novalidate>
+            <div class="field">
+              <label for="setup-full-name">نام و نام خانوادگی</label>
+              <input id="setup-full-name" class="input" type="text" autocomplete="name" required />
+            </div>
+            <div class="field">
+              <label for="setup-username">نام کاربری سازنده (انگلیسی)</label>
+              <input id="setup-username" class="input ltr-input" type="text" autocomplete="username" placeholder="creator" required />
+            </div>
+            <div class="field">
+              <label for="setup-password">رمز عبور (حداقل ۸ کاراکتر)</label>
+              <input id="setup-password" class="input ltr-input" type="password" autocomplete="new-password" minlength="8" required />
+            </div>
+            <div class="field">
+              <label for="setup-password-confirm">تکرار رمز عبور</label>
+              <input id="setup-password-confirm" class="input ltr-input" type="password" autocomplete="new-password" minlength="8" required />
+            </div>
+            <button type="submit" class="btn btn-primary creator-submit">ساخت حساب سازنده و ورود</button>
+          </form>
+        </div>
+
+        <div id="login-box" hidden>
+          <h2 class="card-title">ورود سازنده</h2>
+          <p class="card-subtitle">این ورود جدا از حساب مدیر و کارمندان شرکت‌هاست.</p>
+          <form id="login-form" novalidate>
+            <div class="field">
+              <label for="login-username">نام کاربری سازنده</label>
+              <input id="login-username" class="input ltr-input" type="text" autocomplete="username" required />
+            </div>
+            <div class="field">
+              <label for="login-password">رمز عبور</label>
+              <input id="login-password" class="input ltr-input" type="password" autocomplete="current-password" required />
+            </div>
+            <button type="submit" class="btn btn-primary creator-submit">ورود به پنل سازنده</button>
+          </form>
+        </div>
+      </section>
+
+      <!-- Change creator password -->
+      <section id="password-view" class="card creator-auth" hidden>
+        <h2 class="card-title">تغییر رمز سازنده</h2>
+        <form id="password-form" novalidate>
+          <div class="field">
+            <label for="current-password">رمز فعلی</label>
+            <input id="current-password" class="input ltr-input" type="password" autocomplete="current-password" required />
+          </div>
+          <div class="field">
+            <label for="new-password">رمز جدید (حداقل ۸ کاراکتر)</label>
+            <input id="new-password" class="input ltr-input" type="password" autocomplete="new-password" minlength="8" required />
+          </div>
+          <div class="creator-form-actions">
+            <button type="submit" class="btn btn-primary">ثبت رمز جدید</button>
+            <button type="button" id="btn-password-cancel" class="btn btn-ghost">انصراف</button>
+          </div>
+        </form>
+      </section>
+
+      <!-- Overview -->
+      <section id="overview-view" hidden>
+        <div id="kpi-grid" class="kpi-grid creator-kpis"></div>
+
+        <section class="card creator-section">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">شرکت‌های ثبت‌نام‌شده</h2>
+              <p class="card-subtitle">برای دیدن مدیران، کارمندان و ترددهای هر شرکت روی آن بزنید. غیرفعال‌کردن هیچ داده‌ای را پاک نمی‌کند.</p>
+            </div>
+            <div class="field creator-search">
+              <label for="company-search">جست‌وجو</label>
+              <input id="company-search" class="input" type="search" placeholder="نام شرکت، شناسه یا نام مدیر…" />
+            </div>
+          </div>
+          <div id="companies-empty" class="empty-state" hidden>
+            <strong>شرکتی پیدا نشد</strong>
+            <span>هنوز شرکتی ثبت‌نام نکرده یا جست‌وجو نتیجه‌ای ندارد.</span>
+          </div>
+          <div class="table-wrapper" id="companies-table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>شرکت</th>
+                  <th>مدیران</th>
+                  <th>کارمند</th>
+                  <th>حاضر الان</th>
+                  <th>رکورد تردد</th>
+                  <th>تعطیلات سازمانی</th>
+                  <th>آخرین فعالیت</th>
+                  <th>وضعیت</th>
+                  <th>عملیات</th>
+                </tr>
+              </thead>
+              <tbody id="companies-body"></tbody>
+            </table>
+          </div>
+        </section>
+      </section>
+
+      <!-- Company detail -->
+      <section id="detail-view" hidden>
+        <button type="button" id="btn-back" class="btn btn-ghost btn-sm">→ بازگشت به همهٔ شرکت‌ها</button>
+        <section class="card creator-section">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title" id="detail-title">شرکت</h2>
+              <p class="card-subtitle" id="detail-subtitle"></p>
+            </div>
+            <button type="button" id="btn-company-active" class="btn btn-sm"></button>
+          </div>
+
+          <h3 class="creator-subhead">زیرمجموعه‌ها (مدیران و کارمندان)</h3>
+          <div id="users-empty" class="empty-state" hidden>
+            <strong>زیرمجموعه‌ای نیست</strong>
+            <span>این شرکت هنوز مدیر یا کارمندی ندارد.</span>
+          </div>
+          <div class="table-wrapper" id="users-table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>نام</th>
+                  <th>نام کاربری</th>
+                  <th>نقش</th>
+                  <th>واحد / سمت</th>
+                  <th>وضعیت</th>
+                  <th>حضور</th>
+                  <th>رکورد تردد</th>
+                  <th>آخرین تردد</th>
+                  <th>عملیات</th>
+                </tr>
+              </thead>
+              <tbody id="users-body"></tbody>
+            </table>
+          </div>
+
+          <h3 class="creator-subhead">آخرین ترددها</h3>
+          <div id="logs-empty" class="empty-state" hidden>
+            <strong>ترددی ثبت نشده است</strong>
+            <span>هنوز ورود و خروجی برای این شرکت ثبت نشده است.</span>
+          </div>
+          <div class="table-wrapper" id="logs-table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>کاربر</th>
+                  <th>تاریخ</th>
+                  <th>ورود</th>
+                  <th>خروج</th>
+                  <th>تأیید</th>
+                  <th>یادداشت</th>
+                </tr>
+              </thead>
+              <tbody id="logs-body"></tbody>
+            </table>
+          </div>
+
+          <h3 class="creator-subhead">تعطیلات سازمانی شرکت</h3>
+          <div id="holidays-empty" class="empty-state" hidden>
+            <strong>تعطیلی سازمانی ندارد</strong>
+            <span>مدیر این شرکت تعطیلی سازمانی اضافه نکرده است.</span>
+          </div>
+          <ul id="holidays-list" class="creator-holidays"></ul>
+        </section>
+      </section>
+    </main>
+    <script src="/creator.js?v=1"></script>
+  </body>
+</html>
